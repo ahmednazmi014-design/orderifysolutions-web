@@ -3,7 +3,7 @@ BEGIN;
 -- Only live or financially significant attempts need their order. Terminal
 -- attempts may already outlive it, including rows restored from older backups.
 CREATE OR REPLACE FUNCTION require_gateway_order() RETURNS trigger
-LANGUAGE plpgsql SET app.sync_origin = '__skip' AS $$
+AS $$
 BEGIN
   IF NOT (NEW.status::text = ANY(TG_ARGV)) THEN RETURN NULL; END IF;
   IF TG_OP = 'UPDATE' AND OLD."orderId" = NEW."orderId"
@@ -20,7 +20,7 @@ BEGIN
       DETAIL = 'Protected gateway activity requires an existing order.';
   END IF;
   RETURN NULL;
-END $$;
+END $$ LANGUAGE plpgsql SET app.sync_origin = '__skip';
 
 CREATE OR REPLACE TRIGGER require_gateway_order
 AFTER INSERT OR UPDATE OF "orderId", status ON gateway_payments
