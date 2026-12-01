@@ -111,8 +111,23 @@ model Restaurant {
   paymentGatewayCatalog     PaymentGatewayCatalogEntry[]
   gatewayPayments           GatewayPayment[]
   gatewayRefunds            GatewayRefund[]
+  signupCodes               RestaurantSignupCode[]
 
   @@map("restaurants")
+}
+
+model RestaurantSignupCode {
+  id           String      @id @default(cuid())
+  codeHash     String      @unique
+  createdAt    DateTime    @default(now())
+  expiresAt    DateTime?
+  consumedAt   DateTime?
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+
+  @@index([consumedAt, expiresAt])
+  @@index([restaurantId])
+  @@map("restaurant_signup_codes")
 }
 
 model Branch {

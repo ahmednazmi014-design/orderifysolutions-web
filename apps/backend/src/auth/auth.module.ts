@@ -8,6 +8,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { TwoFactorService } from './two-factor.service';
+import { SignupCodeService } from './signup-code.service';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { TwoFactorService } from './two-factor.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, TwoFactorService, SetupTokenService],
+  providers: [AuthService, JwtStrategy, TwoFactorService, SetupTokenService, SignupCodeService],
   exports: [AuthService, SetupTokenService],
 })
 export class AuthModule {}

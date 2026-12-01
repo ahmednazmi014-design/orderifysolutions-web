@@ -13,6 +13,8 @@ export type SetupStatus = {
   signupOpen: boolean;
   /** First-run setup needs the token only the server operator can read. */
   setupTokenRequired: boolean;
+  /** Later restaurant workspaces must redeem a one-use invitation. */
+  restaurantCodeRequired: boolean;
 };
 
 export function useSetupStatus() {

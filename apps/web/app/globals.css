@@ -54,23 +54,22 @@
 }
 
 :root {
-  /* Product Design System v1.0 (see ~/.claude/skills/product-design-system and
-     DESIGN_SYSTEM.md). Warm-neutral surfaces, one violet action colour. */
+  /* OrderifySolutions brand: warm-neutral surfaces, appetizing orange actions, and deep ink-blue accents. */
   --background: #F7F7F5;
   --foreground: #18181B;
   --card: #FFFFFF;
   --card-foreground: #18181B;
   --popover: #FFFFFF;
   --popover-foreground: #18181B;
-  --primary: #6D4AFF;
-  --primary-hover: #5B3BE8;
+  --primary: #F28A2E;
+  --primary-hover: #D9751F;
   --primary-foreground: #FFFFFF;
   --secondary: #F1F1EF;
   --secondary-foreground: #18181B;
   --muted: #F1F1EF;
   --muted-foreground: #52525B;
-  --accent: #F0EBFF;
-  --accent-foreground: #4C2EC7;
+  --accent: #FFF0E2;
+  --accent-foreground: #8F4310;
   --destructive: #C43D4D;
   --destructive-foreground: #FFFFFF;
   --success: #18845B;
@@ -79,7 +78,7 @@
   --border: #E4E4E7;
   --input: #D4D4D8;
   --ring: #3C82F6;
-  --chart-1: #6D4AFF;
+  --chart-1: #F28A2E;
   --chart-2: #18845B;
   --chart-3: #A65C00;
   --chart-4: #2863B8;
@@ -87,10 +86,10 @@
   --radius: 0.75rem;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #18181B;
-  --sidebar-primary: #6D4AFF;
+  --sidebar-primary: #F28A2E;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #F0EBFF;
-  --sidebar-accent-foreground: #4C2EC7;
+  --sidebar-accent: #FFF0E2;
+  --sidebar-accent-foreground: #8F4310;
   --sidebar-border: #E4E4E7;
   --sidebar-ring: #3C82F6;
 }
@@ -102,15 +101,15 @@
   --card-foreground: #F4F4F5;
   --popover: #19191E;
   --popover-foreground: #F4F4F5;
-  --primary: #A18AFF;
-  --primary-hover: #B5A5FF;
-  --primary-foreground: #17102E;
+  --primary: #FFA95C;
+  --primary-hover: #FFC184;
+  --primary-foreground: #241609;
   --secondary: #222228;
   --secondary-foreground: #F4F4F5;
   --muted: #222228;
   --muted-foreground: #A1A1AA;
-  --accent: #30284B;
-  --accent-foreground: #D6CBFF;
+  --accent: #3A2B20;
+  --accent-foreground: #FFD0A6;
   --destructive: #FF7A88;
   --destructive-foreground: #18181B;
   --success: #5BC69A;
@@ -119,17 +118,17 @@
   --border: #34343C;
   --input: #45454F;
   --ring: #80B4FF;
-  --chart-1: #A18AFF;
+  --chart-1: #FFA95C;
   --chart-2: #5BC69A;
   --chart-3: #F2BA62;
   --chart-4: #80B4FF;
   --chart-5: #A1A1AA;
   --sidebar: #19191E;
   --sidebar-foreground: #F4F4F5;
-  --sidebar-primary: #A18AFF;
-  --sidebar-primary-foreground: #17102E;
-  --sidebar-accent: #30284B;
-  --sidebar-accent-foreground: #D6CBFF;
+  --sidebar-primary: #FFA95C;
+  --sidebar-primary-foreground: #241609;
+  --sidebar-accent: #3A2B20;
+  --sidebar-accent-foreground: #FFD0A6;
   --sidebar-border: #34343C;
   --sidebar-ring: #80B4FF;
 }
@@ -146,14 +145,14 @@
   --card-foreground: #18181B;
   --popover: #FFFFFF;
   --popover-foreground: #18181B;
-  --primary: #6D4AFF;
+  --primary: #F28A2E;
   --primary-foreground: #FFFFFF;
   --secondary: #F1F1EF;
   --secondary-foreground: #18181B;
   --muted: #F1F1EF;
   --muted-foreground: #52525B;
-  --accent: #F0EBFF;
-  --accent-foreground: #4C2EC7;
+  --accent: #FFF0E2;
+  --accent-foreground: #8F4310;
   --destructive: #C43D4D;
   --destructive-foreground: #FFFFFF;
   --success: #18845B;
@@ -165,7 +164,7 @@
      bundled web font is unavailable (offline start-up, blocked fonts CDN). */
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
-  --primary-hover: #5B3BE8;
+  --primary-hover: #D9751F;
   --info: #2863B8;
 }
 

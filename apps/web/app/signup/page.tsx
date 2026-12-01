@@ -43,7 +43,7 @@ export default function SignupPage() {
       </SignupNotice>
     );
   }
-  return <SignupForm setupTokenRequired={status.data.setupTokenRequired} />;
+  return <SignupForm setupTokenRequired={status.data.setupTokenRequired} restaurantCodeRequired={status.data.restaurantCodeRequired} />;
 }
 
 function SignupNotice({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
@@ -60,7 +60,7 @@ function SignupNotice({ title, body, children }: { title: string; body: string; 
   );
 }
 
-function SignupForm({ setupTokenRequired }: { setupTokenRequired: boolean }) {
+function SignupForm({ setupTokenRequired, restaurantCodeRequired }: { setupTokenRequired: boolean; restaurantCodeRequired: boolean }) {
   const { locale, t } = useI18n();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -89,8 +89,12 @@ function SignupForm({ setupTokenRequired }: { setupTokenRequired: boolean }) {
         void queryClient.invalidateQueries({ queryKey: ["auth", "setup-status"] });
         router.push("/dashboard");
       },
-      onError: (err) => {
-        toast.error(err instanceof ApiError ? err.message : "signup.failed");
+    onError: (err) => {
+        toast.error(err instanceof ApiError
+          ? err.message === "Invalid or already used restaurant invitation code."
+            ? "signup.invalidRestaurantCode"
+            : err.message
+          : "signup.failed");
       },
     });
   };
@@ -107,12 +111,12 @@ function SignupForm({ setupTokenRequired }: { setupTokenRequired: boolean }) {
         transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         className="w-full max-w-lg"
       >
-        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          <div className="mb-6 flex flex-col items-center gap-2 text-center">
           <Link href="/">
             <Logo size={44} />
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            OrderRestro
+            OrderifySolutions
           </h1>
           <p className="text-sm text-muted-foreground">{t("signup.title")}</p>
         </div>
@@ -188,6 +192,23 @@ function SignupForm({ setupTokenRequired }: { setupTokenRequired: boolean }) {
               <p id="password-error" className="text-xs text-destructive">{t("signup.passwordHint")}</p>
             )}
           </div>
+
+          {restaurantCodeRequired && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="restaurantCode">{t("signup.restaurantCode")}</Label>
+              <Input
+                id="restaurantCode"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                aria-invalid={!!errors.restaurantCode}
+                aria-describedby="restaurant-code-hint"
+                {...field("restaurantCode")}
+              />
+              <p id="restaurant-code-hint" className="text-xs text-muted-foreground">{t("signup.restaurantCodeHint")}</p>
+              {errors.restaurantCode && <p className="text-xs text-destructive">{t("signup.restaurantCodeHint")}</p>}
+            </div>
+          )}
 
           {setupTokenRequired && (
             <div className="flex flex-col gap-2">

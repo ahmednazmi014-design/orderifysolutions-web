@@ -24,6 +24,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { TwoFactorService } from './two-factor.service';
 import { SetupTokenService } from './setup-token.service';
+import { SignupCodeService } from './signup-code.service';
 import { AttemptLimiter } from './attempt-limiter';
 
 // Arbitrary constant: the Postgres advisory lock that serialises sign-ups.
@@ -37,6 +38,7 @@ import {
 // A PIN is 4-8 digits, so guessing it must be slowed per account, not only per address.
 const PIN_MAX_FAILURES = 8;
 const PIN_WINDOW_MS = 15 * 60_000;
+const INSTANCE_WIDE_PERMISSION_KEYS = new Set(['backup.manage', 'system.update']);
 
 @Injectable()
 export class AuthService {
@@ -50,6 +52,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly twoFactor: TwoFactorService,
     private readonly setupToken: SetupTokenService,
+    private readonly signupCodes: SignupCodeService,
   ) {}
 
   private toSessionUser(user: {
@@ -209,17 +212,13 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-    // Sign-up is first-run setup. Once the server has a restaurant, anyone on
-    // the network creating another would get an OWNER role - which carries the
-    // instance-wide backup, update and sync permissions - so it stays closed
-    // unless the host opts in (ALLOW_PUBLIC_SIGNUP=true) to run several tenants.
-    // The very first owner always needs the server-side setup token, so a
-    // freshly exposed install cannot be claimed by whoever finds the URL.
-    const allowPublic = process.env.ALLOW_PUBLIC_SIGNUP === 'true';
+    // The first restaurant needs the operator-only setup token. Later
+    // restaurants need a single-use invitation code; a public-signup flag is
+    // deliberately not an access-control bypass for this shared instance.
     const hasRestaurant = await this.hasAnyRestaurant();
-    if (hasRestaurant && !allowPublic) {
+    if (hasRestaurant && !dto.restaurantCode) {
       throw new ForbiddenException(
-        'Sign-up is closed on this server. Ask the restaurant owner to create your account.',
+        'A restaurant invitation code is required to create a new restaurant.',
       );
     }
     if (!hasRestaurant && !this.setupToken.verify(dto.setupToken)) {
@@ -256,11 +255,27 @@ export class AuthService {
       // both pass the "no restaurant yet" check above.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SIGNUP_LOCK_KEY})`;
       const count = await tx.restaurant.count();
-      if (count > 0 && (!allowPublic || !hasRestaurant)) {
-        throw new ForbiddenException(
-          'Sign-up is closed on this server. Ask the restaurant owner to create your account.',
-        );
+      let signupCodeId: string | null = null;
+      if (count === 0) {
+        if (!this.setupToken.verify(dto.setupToken)) {
+          throw new ForbiddenException(
+            'A valid setup token is required to set up this server. The server operator can find it in the server console or setup-token file.',
+          );
+        }
+      } else {
+        if (!dto.restaurantCode) {
+          throw new ForbiddenException(
+            'A restaurant invitation code is required to create a new restaurant.',
+          );
+        }
+        signupCodeId = await this.signupCodes.consume(tx, dto.restaurantCode);
+        if (!signupCodeId) {
+          throw new ForbiddenException(
+            'Invalid or already used restaurant invitation code.',
+          );
+        }
       }
+      const isFirstRestaurant = count === 0;
       const restaurant = await tx.restaurant.create({
         data: {
           name: dto.restaurantName,
@@ -268,6 +283,12 @@ export class AuthService {
           timezone: region?.timezone,
         },
       });
+      if (signupCodeId) {
+        await tx.restaurantSignupCode.update({
+          where: { id: signupCodeId },
+          data: { restaurantId: restaurant.id },
+        });
+      }
       const branch = await tx.branch.create({
         data: {
           restaurantId: restaurant.id,
@@ -289,7 +310,9 @@ export class AuthService {
         });
         if (roleName === 'OWNER') ownerRoleId = role.id;
 
-        const grantedKeys = DEFAULT_ROLE_PERMISSIONS[roleName];
+        const grantedKeys = DEFAULT_ROLE_PERMISSIONS[roleName].filter(
+          (key) => isFirstRestaurant || !INSTANCE_WIDE_PERMISSION_KEYS.has(key),
+        );
         await tx.rolePermission.createMany({
           data: grantedKeys
             .map((key) => permissionByKey.get(key))
@@ -326,11 +349,12 @@ export class AuthService {
   /** What the sign-up UI may know. Reveals nothing about the restaurant. */
   async signupState() {
     const isSetup = await this.hasAnyRestaurant();
-    const publicSignup = process.env.ALLOW_PUBLIC_SIGNUP === 'true';
+    const availableCodes = isSetup ? await this.signupCodes.countAvailable() : 0;
     return {
       isSetup,
-      signupOpen: !isSetup || publicSignup,
+      signupOpen: !isSetup || availableCodes > 0,
       setupTokenRequired: !isSetup,
+      restaurantCodeRequired: isSetup,
     };
   }
 

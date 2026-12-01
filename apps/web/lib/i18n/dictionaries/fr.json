@@ -303,9 +303,12 @@
   "You can rate once your order is complete and paid": "Vous pourrez donner votre avis une fois la commande terminée et payée.",
   "Thank you, this order was already rated": "Merci, cette commande a déjà reçu une évaluation.",
   "signup.closedTitle": "L'inscription est fermée",
-  "signup.closedBody": "Cette installation d'OrderRestro est déjà configurée. Connectez-vous ou contactez l'administrateur du restaurant pour obtenir un accès.",
+  "signup.closedBody": "Cette installation d'OrderifySolutions est déjà configurée. Connectez-vous ou contactez l'administrateur du restaurant pour obtenir un accès.",
   "signup.statusError": "Impossible de joindre le serveur pour le moment, l'inscription est donc indisponible. Vérifiez la connexion et réessayez.",
   "signup.retry": "Réessayer",
   "signup.setupToken": "Jeton de configuration",
-  "signup.setupTokenHint": "Affiché dans la console du serveur ou enregistré dans le fichier setup-token du serveur. Seul l'opérateur du serveur peut le voir."
+  "signup.setupTokenHint": "Affiché dans la console du serveur ou enregistré dans le fichier setup-token du serveur. Seul l'opérateur du serveur peut le voir.",
+  "signup.restaurantCode": "Code d’invitation du restaurant",
+  "signup.restaurantCodeHint": "Saisissez le code à usage unique fourni par OrderifySolutions. Chaque code crée un espace de travail pour un restaurant.",
+  "signup.invalidRestaurantCode": "Ce code d’invitation est invalide ou a déjà été utilisé."
 }

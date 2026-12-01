@@ -374,9 +374,12 @@
   "You can rate once your order is complete and paid": "Podrás dejar una valoración cuando el pedido esté completado y pagado.",
   "Thank you, this order was already rated": "Gracias, este pedido ya tiene una valoración.",
   "signup.closedTitle": "El registro está cerrado",
-  "signup.closedBody": "Esta instalación de OrderRestro ya está configurada. Inicia sesión o contacta con el administrador del restaurante para obtener acceso.",
+  "signup.closedBody": "Esta instalación de OrderifySolutions ya está configurada. Inicia sesión o contacta con el administrador del restaurante para obtener acceso.",
   "signup.statusError": "No se puede conectar con el servidor ahora, así que el registro no está disponible. Revisa la conexión e inténtalo de nuevo.",
   "signup.retry": "Reintentar",
   "signup.setupToken": "Token de configuración",
-  "signup.setupTokenHint": "Aparece en la consola del servidor o en el archivo setup-token del servidor. Solo el operador del servidor puede verlo."
+  "signup.setupTokenHint": "Aparece en la consola del servidor o en el archivo setup-token del servidor. Solo el operador del servidor puede verlo.",
+  "signup.restaurantCode": "Código de invitación del restaurante",
+  "signup.restaurantCodeHint": "Introduce el código de un solo uso proporcionado por OrderifySolutions. Cada código crea un espacio de trabajo para un restaurante.",
+  "signup.invalidRestaurantCode": "Este código de invitación es inválido o ya se ha utilizado."
 }

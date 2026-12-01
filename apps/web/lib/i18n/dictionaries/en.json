@@ -374,9 +374,12 @@
   "You can rate once your order is complete and paid": "You can rate once your order is complete and paid",
   "Thank you, this order was already rated": "Thank you, this order was already rated",
   "signup.closedTitle": "Registration is closed",
-  "signup.closedBody": "This OrderRestro installation has already been set up. Please sign in or contact the restaurant administrator for access.",
+  "signup.closedBody": "This OrderifySolutions workspace is already set up. Sign in, or contact OrderifySolutions to request an available restaurant invitation code.",
   "signup.statusError": "Can't reach the server right now, so sign-up is unavailable. Check the connection and try again.",
   "signup.retry": "Try again",
   "signup.setupToken": "Setup token",
-  "signup.setupTokenHint": "Shown in the server console, or saved in the setup-token file on the server. Only the server operator can see it."
+  "signup.setupTokenHint": "Shown in the server console, or saved in the setup-token file on the server. Only the server operator can see it.",
+  "signup.restaurantCode": "Restaurant invitation code",
+  "signup.restaurantCodeHint": "Enter the single-use code provided by OrderifySolutions. Each code creates one restaurant workspace.",
+  "signup.invalidRestaurantCode": "This restaurant invitation code is invalid or has already been used."
 }

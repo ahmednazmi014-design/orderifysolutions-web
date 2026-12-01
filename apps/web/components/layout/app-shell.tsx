@@ -21,8 +21,8 @@ import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
 
 // The restaurant's own logo + name lead the sidebar header — this is
-// white-label self-hosted software, so the operator's branding takes the
-// prime spot an operator actually looks at. The OrderRestro product
+// shared platform, so the operator's branding takes the prime spot an
+// operator actually looks at. The OrderifySolutions product
 // mark moves to a small credit line at the bottom (BrandFooter) instead of
 // competing with it up here. Falls back to the product mark only until the
 // restaurant sets its own logo/name under Settings.
@@ -51,7 +51,7 @@ function RestaurantBrand() {
     <>
       <Logo />
       <span className="truncate text-sm font-semibold tracking-tight text-sidebar-foreground">
-        {restaurant?.name ?? "OrderRestro"}
+        {restaurant?.name ?? "OrderifySolutions"}
       </span>
     </>
   );
@@ -183,7 +183,7 @@ export function AppShell({
               {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
             </button>
             {/* The restaurant's name stays in view whether the sidebar is open or collapsed. */}
-            <span className="truncate text-sm font-semibold text-foreground">{shellDisplay?.restaurant?.name ?? "OrderRestro"}</span>
+            <span className="truncate text-sm font-semibold text-foreground">{shellDisplay?.restaurant?.name ?? "OrderifySolutions"}</span>
           </div>
           <div className="flex items-center gap-1">
             <LanguageSwitcher compact />
