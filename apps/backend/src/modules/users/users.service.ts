@@ -288,7 +288,7 @@ export class UsersService {
     return { ok: true };
   }
 
-  async maintenanceDeleteByEmail(email: string) {
+  async maintenanceDisableByEmail(email: string) {
     const matches = await this.prisma.user.findMany({
       where: { email: email.toLowerCase() },
       select: { id: true, email: true, name: true, restaurantId: true },
@@ -300,17 +300,11 @@ export class UsersService {
     if (matches.length > 1) {
       throw new BadRequestException('Multiple matching accounts found');
     }
-    try {
-      await this.prisma.user.delete({ where: { id: matches[0].id } });
-    } catch (err) {
-      if (foreignKeyViolation(err)) {
-        throw new BadRequestException(
-          'Account has retained POS history and cannot be hard-deleted safely.',
-        );
-      }
-      throw err;
-    }
-    return { ok: true, deletedEmail: matches[0].email };
+    await this.prisma.user.update({
+      where: { id: matches[0].id },
+      data: { isActive: false, sessionsValidFrom: new Date() },
+    });
+    return { ok: true, disabledEmail: matches[0].email, sessionsRevoked: true };
   }
 
   // --- Departments ---------------------------------------------------------

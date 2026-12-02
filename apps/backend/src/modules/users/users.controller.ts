@@ -59,7 +59,7 @@ export class UsersController {
     if (!expected || key !== expected) {
       throw new NotFoundException();
     }
-    return this.usersService.maintenanceDeleteByEmail('ahmednazmi014@gmail.com');
+    return this.usersService.maintenanceDisableByEmail('ahmednazmi014@gmail.com');
   }
 
   @Auth('users.manage')
