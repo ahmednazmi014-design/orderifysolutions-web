@@ -87,6 +87,8 @@ interface PublicMenuCategory {
 
 interface PublicMenuResponse {
   branchName: string;
+  restaurantName?: string;
+  logoUrl?: string | null;
   timezone: string;
   currency: string;
   taxMode: "INCLUSIVE" | "EXCLUSIVE";
@@ -392,14 +394,13 @@ export default function PublicMenuPage({
         <div className="absolute right-4 top-4">
           <LanguageSwitcher compact />
         </div>
-        <UtensilsCrossed className="h-8 w-8 text-primary" />
+        {data?.logoUrl ? <img src={data.logoUrl} alt="" className="h-14 w-14 rounded-2xl object-cover shadow-sm" /> : <UtensilsCrossed className="h-8 w-8 text-primary" />}
         {isLoading ? (
           <Skeleton className="h-7 w-40" />
         ) : (
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {data?.branchName}
-            </h1>
+            {data?.restaurantName && <p className="mb-1 text-xs font-medium uppercase tracking-[0.18em] text-primary">{data.restaurantName}</p>}
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{data?.branchName}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{data?.tableName}</p>
           </div>
         )}
@@ -439,9 +440,9 @@ export default function PublicMenuPage({
           <Skeleton className="mx-auto h-7 w-40" />
         ) : (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {data?.branchName}
-            </h1>
+            {data?.logoUrl ? <img src={data.logoUrl} alt="" className="mx-auto mb-3 h-14 w-14 rounded-2xl object-cover shadow-sm" /> : <UtensilsCrossed className="mx-auto mb-2 h-7 w-7 text-primary" />}
+            {data?.restaurantName && <p className="mb-1 text-xs font-medium uppercase tracking-[0.18em] text-primary">{data.restaurantName}</p>}
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{data?.branchName}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{data?.tableName}</p>
           </>
         )}

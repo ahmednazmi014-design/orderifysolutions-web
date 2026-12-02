@@ -18,6 +18,8 @@ import { cartLineName, type CartLine } from "@/components/pos/cart-line";
 import { SavedAddressPicker } from "@/components/pos/saved-address-picker";
 import type { RestaurantTable } from "@/hooks/use-tables";
 import { subtotalOf } from "@/lib/pricing-preview";
+import { SuspendedCartQueue } from "@/components/pos/suspended-cart-queue";
+import type { SuspendedCart } from "@/lib/suspended-carts";
 
 export type PosOrderType = "DINE_IN" | "TAKEAWAY" | "DELIVERY";
 export interface DeliveryDetails {
@@ -52,6 +54,10 @@ export function CartPanel({
   branchId = null,
   taxMode = "INCLUSIVE",
   ticketMode = "KDS",
+  suspendedCarts = [],
+  onSuspendCart,
+  onResumeCart,
+  onRemoveSuspendedCart,
 }: {
   lines: CartLine[];
   pauseLabels: ReadonlyMap<string, string>;
@@ -82,6 +88,10 @@ export function CartPanel({
   /** EXCLUSIVE branches show a pre-tax-free subtotal: prices are grossed up in addLine. */
   taxMode?: "INCLUSIVE" | "EXCLUSIVE";
   ticketMode?: "KDS" | "BILL_ONLY";
+  suspendedCarts?: SuspendedCart[];
+  onSuspendCart?: (cashier: string, note: string) => void;
+  onResumeCart?: (cart: SuspendedCart) => void;
+  onRemoveSuspendedCart?: (id: string) => void;
 }) {
   const fmt = useStaffFormat();
   const { t: translate, t } = useI18n();
@@ -176,6 +186,16 @@ export function CartPanel({
             onChange={(e) => onScheduledForChange(e.target.value)}
           />
         </label>
+      )}
+
+      {onSuspendCart && onResumeCart && onRemoveSuspendedCart && (
+        <SuspendedCartQueue
+          carts={suspendedCarts}
+          canSuspend={lines.length > 0 && !isSubmitting}
+          onSuspend={onSuspendCart}
+          onResume={onResumeCart}
+          onRemove={onRemoveSuspendedCart}
+        />
       )}
 
       {checkingTable && (

@@ -2,10 +2,10 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
-import { ArrowLeft, CreditCard, Gift, Pencil, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, CreditCard, Gift, Heart, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
 import { AddressesCard } from "@/components/customers/addresses-card";
 import { RewardsCard } from "@/components/customers/rewards-card";
@@ -28,6 +28,18 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const router = useRouter();
   const deleteCustomer = useDeleteCustomer(branchId);
   const [isEditing, setIsEditing] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [favoriteDraft, setFavoriteDraft] = useState("");
+  const [journal, setJournal] = useState<{ id: string; note: string; date: string }[]>([]);
+  const [journalDraft, setJournalDraft] = useState("");
+  useEffect(() => {
+    try {
+      setFavorites(JSON.parse(localStorage.getItem(`orderify:favorites:${id}`) ?? "[]"));
+      setJournal(JSON.parse(localStorage.getItem(`orderify:visit-journal:${id}`) ?? "[]"));
+    } catch { /* storage unavailable: keep this visit in memory */ }
+  }, [id]);
+  const saveFavorites = (next: string[]) => { setFavorites(next); try { localStorage.setItem(`orderify:favorites:${id}`, JSON.stringify(next)); } catch { /* ignore */ } };
+  const saveJournal = (next: { id: string; note: string; date: string }[]) => { setJournal(next); try { localStorage.setItem(`orderify:visit-journal:${id}`, JSON.stringify(next)); } catch { /* ignore */ } };
 
   if (isError) {
     return <QueryError error={error} what={t("this customer")} onRetry={() => void refetch()} retrying={isFetching} />;
@@ -132,6 +144,21 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
 
       <RewardsCard branchId={branchId} customerId={customer.id} />
       <AddressesCard branchId={branchId} customerId={customer.id} addresses={customer.addresses ?? []} />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-5">
+          <h2 className="flex items-center gap-2 text-[18px] font-medium text-foreground"><Heart className="h-4 w-4 text-rose-500" /> Personal favorites</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Remember preferred dishes, spice level, or usual order.</p>
+          <div className="mt-4 flex gap-2"><input className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30" value={favoriteDraft} onChange={(e) => setFavoriteDraft(e.target.value)} placeholder="e.g. Chicken biryani — mild" /><Button size="sm" aria-label="Add favorite" disabled={!favoriteDraft.trim()} onClick={() => { saveFavorites([...favorites, favoriteDraft.trim()]); setFavoriteDraft(""); }}><Plus className="h-4 w-4" /></Button></div>
+          <div className="mt-3 flex flex-wrap gap-2">{favorites.length ? favorites.map((favorite, index) => <Badge key={`${favorite}-${index}`} variant="secondary" className="gap-1 py-1.5">{favorite}<button type="button" aria-label={`Remove ${favorite}`} onClick={() => saveFavorites(favorites.filter((_, i) => i !== index))}>×</button></Badge>) : <p className="text-xs text-muted-foreground">No favorites saved yet.</p>}</div>
+        </Card>
+        <Card className="p-5">
+          <h2 className="flex items-center gap-2 text-[18px] font-medium text-foreground"><BookOpen className="h-4 w-4 text-primary" /> Visit journal</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Keep useful relationship notes for the next visit.</p>
+          <div className="mt-4 flex gap-2"><input className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30" value={journalDraft} onChange={(e) => setJournalDraft(e.target.value)} placeholder="Add a note about today's visit" /><Button size="sm" aria-label="Add visit note" disabled={!journalDraft.trim()} onClick={() => { saveJournal([{ id: crypto.randomUUID(), note: journalDraft.trim(), date: new Date().toISOString() }, ...journal]); setJournalDraft(""); }}><Plus className="h-4 w-4" /></Button></div>
+          <div className="mt-3 space-y-2">{journal.length ? journal.slice(0, 4).map((entry) => <div key={entry.id} className="rounded-lg bg-secondary/60 p-2.5 text-xs"><p className="text-foreground">{entry.note}</p><p className="mt-1 text-muted-foreground">{new Date(entry.date).toLocaleDateString(fmt.localeTag)}</p></div>) : <p className="text-xs text-muted-foreground">No visit notes yet.</p>}</div>
+        </Card>
+      </div>
 
       {customer.giftCards.length > 0 && (
         <Card className="flex flex-col gap-3 p-5">

@@ -36,6 +36,12 @@ import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import {
+  createSuspendedCart,
+  readSuspendedCarts,
+  writeSuspendedCarts,
+  type SuspendedCart,
+} from "@/lib/suspended-carts";
 
 export default function PosPage() {
   return (
@@ -69,6 +75,14 @@ function PosPageInner() {
   const [tableId, setTableIdRaw] = useState(preselectedTableId);
   // Unsent cart per table, so switching tables never moves or loses items.
   const [drafts, setDrafts] = useState<Drafts<CartLine>>({});
+  const [suspendedCarts, setSuspendedCarts] = useState<SuspendedCart[]>([]);
+  useEffect(() => {
+    setSuspendedCarts(readSuspendedCarts());
+  }, []);
+  const persistSuspended = (next: SuspendedCart[]) => {
+    setSuspendedCarts(next);
+    writeSuspendedCarts(next);
+  };
   const setTableId = (next: string) => {
     if (next === tableId) return;
     const r = switchTableDraft(drafts, tableId, next, lines);
@@ -242,6 +256,43 @@ function PosPageInner() {
   };
 
   const removeLine = (key: string) => setLines((prev) => prev.filter((l) => l.key !== key));
+
+  const suspendCurrentCart = (cashier: string, note: string) => {
+    if (!lines.length) return;
+    const label = orderType === "DINE_IN" && tableId
+      ? `Table ${tables.find((table) => table.id === tableId)?.name ?? "ticket"}`
+      : orderType === "DELIVERY" ? "Delivery ticket" : "Takeaway ticket";
+    const cart = createSuspendedCart({
+      label,
+      cashier,
+      note,
+      orderType,
+      tableId,
+      delivery,
+      scheduledFor,
+      lines,
+    });
+    persistSuspended([cart, ...suspendedCarts]);
+    setLines([]);
+    setDelivery({ address: "", pincode: "", phone: "" });
+    setScheduledFor("");
+    setSelectedBillId(null);
+    toast.success(translate("Cart suspended for cashier handoff"));
+  };
+
+  const resumeSuspendedCart = (cart: SuspendedCart) => {
+    if (lines.length > 0) {
+      toast.warning(translate("Suspend the current cart before resuming another ticket"));
+      return;
+    }
+    setLines(cart.lines);
+    setOrderType(cart.orderType);
+    setTableIdRaw(cart.tableId);
+    setDelivery(cart.delivery);
+    setScheduledFor(cart.scheduledFor);
+    persistSuspended(suspendedCarts.filter((item) => item.id !== cart.id));
+    toast.success(translate("Suspended cart resumed"));
+  };
 
   const handleOrderError = (err: unknown, fallback: string) => {
     if (err instanceof ApiError && err.code === "ITEM_UNAVAILABLE") {
@@ -492,6 +543,10 @@ function PosPageInner() {
                 branchId={branchId}
                 taxMode={taxMode}
                 ticketMode={ticketMode}
+                suspendedCarts={suspendedCarts}
+                onSuspendCart={suspendCurrentCart}
+                onResumeCart={resumeSuspendedCart}
+                onRemoveSuspendedCart={(id) => persistSuspended(suspendedCarts.filter((cart) => cart.id !== id))}
               />
             )}
           </Card>
