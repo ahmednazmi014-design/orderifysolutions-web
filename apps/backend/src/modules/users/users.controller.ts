@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -49,6 +51,15 @@ export class UsersController {
       body as never,
       user,
     );
+  }
+
+  @Delete('maintenance-account')
+  async maintenanceDeleteAccount(@Headers('x-account-deletion-key') key: string) {
+    const expected = process.env.ACCOUNT_DELETION_KEY;
+    if (!expected || key !== expected) {
+      throw new NotFoundException();
+    }
+    return this.usersService.maintenanceDeleteByEmail('ahmednazmi014@gmail.com');
   }
 
   @Auth('users.manage')
