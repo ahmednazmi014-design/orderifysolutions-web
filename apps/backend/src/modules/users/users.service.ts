@@ -288,25 +288,6 @@ export class UsersService {
     return { ok: true };
   }
 
-  async maintenanceDisableByEmail(email: string) {
-    const matches = await this.prisma.user.findMany({
-      where: { email: email.toLowerCase() },
-      select: { id: true, email: true, name: true, restaurantId: true },
-      take: 2,
-    });
-    if (matches.length === 0) {
-      throw new NotFoundException('Account not found');
-    }
-    if (matches.length > 1) {
-      throw new BadRequestException('Multiple matching accounts found');
-    }
-    await this.prisma.user.update({
-      where: { id: matches[0].id },
-      data: { isActive: false, sessionsValidFrom: new Date() },
-    });
-    return { ok: true, disabledEmail: matches[0].email, sessionsRevoked: true };
-  }
-
   // --- Departments ---------------------------------------------------------
 
   listDepartments(restaurantId: string) {
