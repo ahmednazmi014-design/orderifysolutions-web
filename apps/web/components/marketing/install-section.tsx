@@ -1,117 +1,34 @@
 "use client";
 
-import { Check, Copy, Github, HardDrive, Terminal } from "lucide-react";
-import { useState } from "react";
-import { AnimatedCounter } from "@/components/marketing/animated-counter";
-import { Reveal, RevealGroup, RevealItem } from "@/components/marketing/reveal";
-import { downloadHref, totalDownloads } from "@/lib/downloads";
-import { useDownloadStats } from "@/hooks/use-download-stats";
-
-const INSTALL_COMMAND =
-  "git clone https://github.com/ahmednazmi014-design/orderifysolutions-web.git && cd orderifysolutions-web && ./install.sh";
-
-const channels = [
-  {
-    channel: "install-script" as const,
-    icon: Terminal,
-    title: "One-click install",
-    description: "Clone OrderifySolutions and run install.sh — generates secrets, builds, and starts with a real signup.",
-  },
-  {
-    channel: "docker" as const,
-    icon: HardDrive,
-    title: "Docker Compose",
-    description: "Postgres, API, and web app — three services, one docker compose up.",
-  },
-  {
-    channel: "casaos" as const,
-    icon: HardDrive,
-    title: "CasaOS / ZimaOS",
-    description: "Install from the official CasaOS App Store on your home server or NAS.",
-  },
-  {
-    channel: "github" as const,
-    icon: Github,
-    title: "View OrderifySolutions source",
-    description: "Read the code, fork it, and run your own branded restaurant platform — nothing hidden.",
-  },
-];
-
-function CopyCommand() {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        await navigator.clipboard.writeText(INSTALL_COMMAND);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
-      }}
-      className="group flex w-full max-w-xl items-center justify-between gap-3 rounded-xl border border-border/60 bg-background px-4 py-3 text-left font-mono text-[13px] text-foreground/90 transition-colors hover:border-primary/40"
-    >
-      <span className="truncate">{INSTALL_COMMAND}</span>
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:text-foreground">
-        {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
-      </span>
-    </button>
-  );
-}
+import Link from "next/link";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Reveal } from "@/components/marketing/reveal";
 
 export function InstallSection() {
-  const { data: stats } = useDownloadStats();
-  const total = totalDownloads(stats);
-
   return (
     <section id="get-started" className="mx-auto max-w-6xl px-4 py-24 sm:px-6">
-      <Reveal className="mx-auto max-w-2xl text-center">
-        <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Launch your restaurant platform in minutes
+      <Reveal className="mx-auto max-w-3xl rounded-3xl border border-primary/20 bg-primary/5 p-8 text-center sm:p-12">
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">OrderifySolutions</p>
+        <h2 className="mt-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          Ready to simplify your restaurant operations?
         </h2>
-        <p className="mt-4 text-lg text-muted-foreground">
-          Pick a path. Every route lands on the same reliable OrderifySolutions stack.
+        <p className="mx-auto mt-4 max-w-xl text-lg text-muted-foreground">
+          Get a complete POS, ordering, kitchen, inventory, and team workspace built for your business.
         </p>
-      </Reveal>
-
-      <Reveal delay={0.1} className="mt-8 flex justify-center">
-        <CopyCommand />
-      </Reveal>
-
-      <RevealGroup className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {channels.map((c) => (
-          <RevealItem key={c.channel}>
-            <a
-              href={downloadHref(c.channel)}
-              className="group flex h-full flex-col rounded-2xl border border-border/60 bg-card p-6 transition-colors hover:border-primary/40"
-            >
-              <div className="inline-flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <c.icon className="size-5" />
-              </div>
-              <h3 className="mt-4 text-[15px] font-semibold text-foreground">{c.title}</h3>
-              <p className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">
-                {c.description}
-              </p>
-              <span className="mt-4 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
-                Continue &rarr;
-              </span>
-            </a>
-          </RevealItem>
-        ))}
-      </RevealGroup>
-
-      <Reveal delay={0.15} className="mt-14 flex flex-col items-center gap-1 text-center">
-        <p className="text-4xl font-semibold tabular-nums text-foreground sm:text-5xl">
-          <AnimatedCounter value={total} />
-        </p>
-        <p className="text-sm text-muted-foreground">
-          real link click-throughs tracked since launch &mdash; no pre-seeded number, see{" "}
-          <a
-            href="/api/v1/downloads/stats"
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            the live counter API
-          </a>
-          .
-        </p>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          <Button size="lg" nativeButton={false} render={<Link href="/signup" />}>
+            Start your business workspace <ArrowRight className="ml-2 h-4 w-4" />
+          </Button>
+          <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/login" />}>
+            Sign in to OrderifySolutions
+          </Button>
+        </div>
+        <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+          {['Restaurant-ready workflows', 'Branded customer ordering', 'Secure business workspace'].map((item) => (
+            <span key={item} className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-primary" />{item}</span>
+          ))}
+        </div>
       </Reveal>
     </section>
   );

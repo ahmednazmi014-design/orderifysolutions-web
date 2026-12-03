@@ -1,11 +1,11 @@
 "use client";
 
-import { Github, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { motion } from "motion/react";
 import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
-import { downloadHref } from "@/lib/downloads";
 
 const links = [
   { href: "#features", label: "Features" },
@@ -39,19 +39,32 @@ export function MarketingNav() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <a
-            href={downloadHref("github")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <Github className="size-4" />
-            GitHub
-          </a>
-          <Button variant="ghost" size="default" nativeButton={false} render={<Link href="/login" />}>
-            Sign in
-          </Button>
-          <Button variant="default" size="default" nativeButton={false} render={<Link href="/signup" />}>
-            Get started free
-          </Button>
+          <div className="flex items-center gap-1 rounded-xl border border-border/70 bg-card/70 p-1 shadow-sm">
+            <span className="px-2 text-xs font-semibold text-foreground">Restaurant</span>
+            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}>
+              <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/login/restaurant" />}>
+                Sign in
+              </Button>
+            </motion.div>
+            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}>
+              <Button variant="default" size="sm" nativeButton={false} render={<Link href="/signup/restaurant" />}>
+                Sign up
+              </Button>
+            </motion.div>
+          </div>
+          <div className="flex items-center gap-1 rounded-xl border border-border/70 bg-card/70 p-1 shadow-sm">
+            <span className="px-2 text-xs font-semibold text-foreground">Shop</span>
+            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}>
+              <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/login/shop" />}>
+                Sign in
+              </Button>
+            </motion.div>
+            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}>
+              <Button variant="default" size="sm" nativeButton={false} render={<Link href="/signup/shop" />}>
+                Sign up
+              </Button>
+            </motion.div>
+          </div>
         </div>
 
         <button
@@ -79,12 +92,20 @@ export function MarketingNav() {
               </a>
             ))}
             <div className="mt-2 flex flex-col gap-2">
-              <Button variant="outline" nativeButton={false} render={<Link href="/login" />}>
-                Sign in
-              </Button>
-              <Button variant="default" nativeButton={false} render={<Link href="/signup" />}>
-                Get started free
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" nativeButton={false} render={<Link href="/login/restaurant" />}>
+                  Restaurant sign in
+                </Button>
+                <Button variant="default" nativeButton={false} render={<Link href="/signup/restaurant" />}>
+                  Restaurant sign up
+                </Button>
+                <Button variant="outline" nativeButton={false} render={<Link href="/login/shop" />}>
+                  Shop sign in
+                </Button>
+                <Button variant="default" nativeButton={false} render={<Link href="/signup/shop" />}>
+                  Shop sign up
+                </Button>
+              </div>
             </div>
           </nav>
         </div>
