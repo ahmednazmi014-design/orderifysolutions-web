@@ -8,14 +8,14 @@ import { downloadHref, totalDownloads } from "@/lib/downloads";
 import { useDownloadStats } from "@/hooks/use-download-stats";
 
 const INSTALL_COMMAND =
-  "git clone https://github.com/Raktim94/nodedr-restaurant-pos.git && cd nodedr-restaurant-pos && ./install.sh";
+  "git clone https://github.com/ahmednazmi014-design/orderifysolutions-web.git && cd orderifysolutions-web && ./install.sh";
 
 const channels = [
   {
     channel: "install-script" as const,
     icon: Terminal,
     title: "One-click install",
-    description: "Clone the repo and run install.sh — generates secrets, builds, and seeds nothing but a real signup.",
+    description: "Clone OrderifySolutions and run install.sh — generates secrets, builds, and starts with a real signup.",
   },
   {
     channel: "docker" as const,
@@ -32,8 +32,8 @@ const channels = [
   {
     channel: "github" as const,
     icon: Github,
-    title: "View source",
-    description: "AGPL-3.0 licensed. Read the code, fork it, self-host it — nothing hidden.",
+    title: "View OrderifySolutions source",
+    description: "Read the code, fork it, and run your own branded restaurant platform — nothing hidden.",
   },
 ];
 
@@ -65,10 +65,10 @@ export function InstallSection() {
     <section id="get-started" className="mx-auto max-w-6xl px-4 py-24 sm:px-6">
       <Reveal className="mx-auto max-w-2xl text-center">
         <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Running in minutes, not a sales call
+          Launch your restaurant platform in minutes
         </h2>
         <p className="mt-4 text-lg text-muted-foreground">
-          Pick a path. Every route lands on the exact same self-hosted stack.
+          Pick a path. Every route lands on the same reliable OrderifySolutions stack.
         </p>
       </Reveal>
 
