@@ -38,6 +38,7 @@ const nextConfig: NextConfig = {
       { pathname: "/brand-lockup.png" },
       { pathname: "/screenshots/**" },
       { pathname: "/icons/**" },
+      { pathname: "/shop/**" },
     ],
     // WebP only: AVIF is smaller but slow to encode on a small restaurant PC.
     formats: ["image/webp"],

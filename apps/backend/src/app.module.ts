@@ -56,6 +56,7 @@ import { McpModule } from './mcp/mcp.module';
 import { SystemModule } from './system/system.module';
 import { VerifactuModule } from './modules/verifactu/verifactu.module';
 import { AiModule } from './ai/ai.module';
+import { RetailShopModule } from './modules/retail/shop.module';
 
 @Module({
   imports: [
@@ -112,6 +113,7 @@ import { AiModule } from './ai/ai.module';
     IntegrationsModule,
     McpModule,
     SystemModule,
+    RetailShopModule,
   ],
   controllers: [AppController],
   providers: [

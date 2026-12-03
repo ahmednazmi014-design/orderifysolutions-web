@@ -175,11 +175,11 @@ model Branch {
   taxLabel  String?
   taxId     String?
 
-  ticketMode TicketMode @default(KDS)
+  ticketMode              TicketMode @default(KDS)
   // Online order / table-booking handling: false = staff must accept each
   // one from the dashboard; true = accepted automatically on arrival.
-  autoConfirmOrders       Boolean @default(false)
-  autoConfirmReservations Boolean @default(false)
+  autoConfirmOrders       Boolean    @default(false)
+  autoConfirmReservations Boolean    @default(false)
 
   // Self-service kiosk (2026-10-17). kioskToken is the opaque, unguessable
   // credential in the public /kiosk/<token> URL (same idea as
@@ -552,10 +552,10 @@ model Backup {
   // (JSON.stringify throws on it), and every real deployment target here
   // (self-hosted restaurant DB + uploads dir) stays well under 2GB. Revisit
   // if a real deployment's dump ever approaches that ceiling.
-  sizeBytes    Int?
-  s3KeyDb      String?
-  s3KeyUploads String?
-  sha256       String?
+  sizeBytes     Int?
+  s3KeyDb       String?
+  s3KeyUploads  String?
+  sha256        String?
   sha256Uploads String?
 
   // Null for scheduled/cron-triggered runs (see backup.service.ts's
@@ -3008,7 +3008,7 @@ model Referral {
 // Every change to a customer's points balance from referrals / redemptions /
 // earning, with a unique idempotency key so replaying the same event is a no-op.
 model PointsLedger {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   branchId       String
   customerId     String?
   customer       Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -3016,8 +3016,8 @@ model PointsLedger {
   reason         String // REFERRAL_REFERRER | REFERRAL_REFERRED | REDEEM | EARN
   referralId     String?
   orderId        String?
-  idempotencyKey String   @unique
-  createdAt      DateTime @default(now())
+  idempotencyKey String    @unique
+  createdAt      DateTime  @default(now())
 
   @@index([customerId, createdAt])
   @@map("points_ledger")
@@ -3936,4 +3936,197 @@ model StockJournalLine {
   @@index([entryId])
   @@index([ingredientId])
   @@map("stock_journal_lines")
+}
+
+// Isolated retail/Shop tenancy; these records have no Restaurant or Branch relation.
+model ShopAccount {
+  id             String        @id @default(cuid())
+  name           String
+  country        String        @default("PK")
+  currency       String        @default("PKR")
+  timezone       String        @default("Asia/Karachi")
+  taxMode        String        @default("CUSTOM")
+  taxRatePercent Float         @default(0)
+  taxConfig      Json?
+  createdAt      DateTime      @default(now())
+  users          ShopUser[]
+  products       ShopProduct[]
+  tills          ShopTill[]
+
+  @@map("shop_accounts")
+}
+
+model ShopUser {
+  id           String        @id @default(cuid())
+  shopId       String
+  shop         ShopAccount   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         String        @default("OWNER")
+  sessions     ShopSession[]
+  createdAt    DateTime      @default(now())
+
+  @@index([shopId])
+  @@map("shop_users")
+}
+
+model ShopSession {
+  id        String    @id @default(cuid())
+  userId    String
+  user      ShopUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+  @@map("shop_sessions")
+}
+
+model ShopSignupCode {
+  id         String    @id @default(cuid())
+  codeHash   String    @unique
+  expiresAt  DateTime?
+  consumedAt DateTime?
+
+  @@map("shop_signup_codes")
+}
+
+model ShopProduct {
+  id        String         @id @default(cuid())
+  shopId    String
+  shop      ShopAccount    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String
+  sku       String?
+  barcode   String?
+  category  String?
+  price     Decimal        @db.Decimal(12, 2)
+  stock     Decimal        @default(0) @db.Decimal(12, 3)
+  taxConfig Json?
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  cartItems ShopCartItem[]
+  saleItems ShopSaleItem[]
+
+  @@unique([shopId, sku])
+  @@unique([shopId, barcode])
+  @@index([shopId, active, name])
+  @@map("shop_products")
+}
+
+model ShopTill {
+  id              String               @id @default(cuid())
+  shopId          String
+  shop            ShopAccount          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name            String
+  createdAt       DateTime             @default(now())
+  carts           ShopCart[]
+  pairings        ShopPairing[]
+  scannerSessions ShopScannerSession[]
+  sales           ShopSale[]
+
+  @@index([shopId])
+  @@map("shop_tills")
+}
+
+model ShopCart {
+  id        String         @id @default(cuid())
+  tillId    String
+  till      ShopTill       @relation(fields: [tillId], references: [id], onDelete: Cascade)
+  status    String         @default("OPEN")
+  createdAt DateTime       @default(now())
+  items     ShopCartItem[]
+
+  @@index([tillId, status])
+  @@map("shop_carts")
+}
+
+model ShopCartItem {
+  id        String      @id @default(cuid())
+  cartId    String
+  cart      ShopCart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   ShopProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int         @default(1)
+  unitPrice Decimal     @db.Decimal(12, 2)
+
+  @@unique([cartId, productId])
+  @@map("shop_cart_items")
+}
+
+model ShopPairing {
+  id        String    @id @default(cuid())
+  tillId    String
+  till      ShopTill  @relation(fields: [tillId], references: [id], onDelete: Cascade)
+  codeHash  String    @unique
+  expiresAt DateTime
+  claimedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([tillId, expiresAt])
+  @@map("shop_pairings")
+}
+
+model ShopScannerSession {
+  id        String          @id @default(cuid())
+  tillId    String
+  till      ShopTill        @relation(fields: [tillId], references: [id], onDelete: Cascade)
+  tokenHash String          @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime        @default(now())
+  events    ShopScanEvent[]
+
+  @@index([tillId, expiresAt])
+  @@map("shop_scanner_sessions")
+}
+
+model ShopScanEvent {
+  id        String             @id @default(cuid())
+  sessionId String
+  session   ShopScannerSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  eventId   String
+  productId String
+  createdAt DateTime           @default(now())
+
+  @@unique([sessionId, eventId])
+  @@index([sessionId, createdAt])
+  @@map("shop_scan_events")
+}
+
+model ShopSale {
+  id            String         @id @default(cuid())
+  tillId        String
+  till          ShopTill       @relation(fields: [tillId], references: [id], onDelete: Restrict)
+  cartId        String         @unique
+  subtotal      Decimal        @db.Decimal(12, 2)
+  taxAmount     Decimal        @db.Decimal(12, 2)
+  total         Decimal        @db.Decimal(12, 2)
+  currency      String
+  paymentMethod String
+  createdAt     DateTime       @default(now())
+  items         ShopSaleItem[]
+
+  @@index([tillId, createdAt])
+  @@map("shop_sales")
+}
+
+model ShopSaleItem {
+  id        String      @id @default(cuid())
+  saleId    String
+  sale      ShopSale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId String
+  product   ShopProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  name      String
+  sku       String?
+  barcode   String?
+  quantity  Int
+  unitPrice Decimal     @db.Decimal(12, 2)
+  lineTotal Decimal     @db.Decimal(12, 2)
+  taxAmount Decimal     @db.Decimal(12, 2)
+
+  @@index([saleId])
+  @@map("shop_sale_items")
 }
