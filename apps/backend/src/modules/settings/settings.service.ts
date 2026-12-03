@@ -45,6 +45,7 @@ export class SettingsService {
       select: {
         id: true,
         name: true,
+        publicSlug: true,
         address: true,
         phone: true,
         gstNumber: true,

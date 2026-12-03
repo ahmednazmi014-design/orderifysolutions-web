@@ -1,7 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n/context";
-import { ImagePlus, X } from "lucide-react";
+import { Copy, ExternalLink, ImagePlus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import {
@@ -93,7 +93,7 @@ function OnlineOrdersCard({
   branch,
 }: {
   branchId: string | null;
-  branch: { autoConfirmOrders: boolean; autoConfirmReservations: boolean };
+  branch: { autoConfirmOrders: boolean; autoConfirmReservations: boolean; publicSlug: string };
 }) {
   const { t } = useI18n();
   const update = useUpdateBranchSettings(branchId);
@@ -102,6 +102,12 @@ function OnlineOrdersCard({
       onSuccess: () => toast.success(t("Saved")),
       onError: (err) => toast.error(err instanceof Error ? err.message : t("Could not save")),
     });
+  const storefrontUrl = typeof window === "undefined" ? "" : `${window.location.origin}/restaurant/${branch.publicSlug}`;
+  const copyStorefrontUrl = async () => {
+    if (!storefrontUrl) return;
+    await navigator.clipboard.writeText(storefrontUrl);
+    toast.success(t("Public storefront link copied"));
+  };
 
   return (
     <Card className="flex flex-col gap-4 p-6">
@@ -110,6 +116,29 @@ function OnlineOrdersCard({
         <p className="text-sm text-muted-foreground">
           {t("Choose whether orders and bookings from your website are accepted automatically or wait for you to accept them. You can always cancel an order or booking from its window.")}
         </p>
+      </div>
+      <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+        <div>
+          <h3 className="text-sm font-medium text-foreground">{t("Your public ordering page")}</h3>
+          <p className="text-xs text-muted-foreground">{t("Share this branded menu link with customers so they can browse and place takeaway orders from their phone.")}</p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input readOnly value={storefrontUrl} aria-label={t("Public storefront link")} className="font-mono text-xs" />
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => void copyStorefrontUrl()} disabled={!storefrontUrl}>
+              <Copy className="mr-2 h-4 w-4" />{t("Copy link")}
+            </Button>
+            <a
+              href={storefrontUrl || "#"}
+              target="_blank"
+              rel="noreferrer"
+              aria-disabled={!storefrontUrl}
+              className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            >
+              <ExternalLink className="mr-2 h-4 w-4" />{t("Open")}
+            </a>
+          </div>
+        </div>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">

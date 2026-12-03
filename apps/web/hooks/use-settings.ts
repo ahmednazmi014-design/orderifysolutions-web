@@ -34,6 +34,7 @@ export interface RestaurantSettings {
 export interface BranchSettings {
   id: string;
   name: string;
+  publicSlug: string;
   address: string | null;
   phone: string | null;
   gstNumber: string | null;
@@ -78,7 +79,7 @@ export type DisplayRestaurant = Pick<
 >;
 export type DisplayBranch = Pick<
   BranchSettings,
-  | "id" | "name" | "address" | "phone" | "gstNumber" | "country" | "taxRegime" | "taxMode" | "taxLabel" | "taxId" | "ticketMode"
+  | "id" | "name" | "publicSlug" | "address" | "phone" | "gstNumber" | "country" | "taxRegime" | "taxMode" | "taxLabel" | "taxId" | "ticketMode"
 >;
 
 export function useDisplaySettings(branchId: string | null) {

@@ -32,6 +32,23 @@ export class PublicMenuController {
     return this.publicMenuService.getMenuByQrToken(qrToken);
   }
 
+  @Get('store/:slug')
+  getStorefront(@Param('slug') slug: string) {
+    return this.publicMenuService.getMenuByStorefront(slug);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('store/:slug/order')
+  @UsePipes(new ZodValidationPipe(publicOrderSchema))
+  createStorefrontOrder(@Param('slug') slug: string, @Body() body: unknown) {
+    const { items, guestName, idempotencyKey } = body as {
+      items: never;
+      guestName: string;
+      idempotencyKey?: string;
+    };
+    return this.publicMenuService.createStorefrontOrder(slug, items, guestName, idempotencyKey);
+  }
+
   // Tighter than the app-wide default (300/min) — this is unauthenticated
   // and directly creates kitchen tickets, so it's a more attractive abuse
   // target than an authenticated staff endpoint.

@@ -66,6 +66,41 @@ export class PublicMenuService {
     };
   }
 
+  async getMenuByStorefront(slug: string) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { publicSlug: slug },
+      include: { restaurant: true },
+    });
+    if (!branch || !branch.isActive) throw new NotFoundException('This restaurant storefront is not available');
+    return {
+      branchId: branch.id,
+      branchName: branch.name,
+      restaurantName: branch.restaurant.name,
+      logoUrl: branch.restaurant.logoUrl,
+      currency: branch.restaurant.currency,
+      taxMode: branch.taxMode,
+      timezone: branch.restaurant.timezone,
+      categories: await this.menuCategoriesForBranch(branch.id),
+      ordering: { enabled: true, minimum: Number(branch.restaurant.onlineMinOrderAmount) },
+    };
+  }
+
+  async createStorefrontOrder(slug: string, items: CartItemDto[], guestName: string, idempotencyKey?: string) {
+    const branch = await this.prisma.branch.findUnique({ where: { publicSlug: slug }, include: { restaurant: true } });
+    if (!branch || !branch.isActive) throw new NotFoundException('This restaurant storefront is not available');
+    const staff = await this.prisma.userBranch.findFirst({ where: { branchId: branch.id }, orderBy: { userId: 'asc' } });
+    if (!staff) throw new NotFoundException('This restaurant cannot receive online orders yet');
+    return this.ordersService.createOrder(branch.id, staff.userId, { type: 'TAKEAWAY', guestName, items }, {
+      channel: 'ONLINE',
+      requireAcceptance: true,
+      clientRequestId: idempotencyKey,
+      minOrderAmount: Number(branch.restaurant.onlineMinOrderAmount),
+      priceAdjust: branch.restaurant.onlinePriceAdjustValue && Number(branch.restaurant.onlinePriceAdjustValue) !== 0
+        ? { kind: branch.restaurant.onlinePriceAdjustKind as 'PERCENT' | 'AMOUNT', value: Number(branch.restaurant.onlinePriceAdjustValue) }
+        : null,
+    });
+  }
+
   /** Customer-visible menu tree, shared by the table-QR page and the kiosk. */
   menuCategoriesForBranch(branchId: string) {
     return this.prisma.menuCategory.findMany({
