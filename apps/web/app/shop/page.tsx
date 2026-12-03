@@ -70,7 +70,10 @@ function money(value: string | number, currency: string) {
 
 export default function ShopPage() {
   const [session, setSession] = useState<ShopSession | null>(null);
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup">(() => {
+    if (typeof window === "undefined") return "login";
+    return new URLSearchParams(window.location.search).get("mode") === "signup" ? "signup" : "login";
+  });
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

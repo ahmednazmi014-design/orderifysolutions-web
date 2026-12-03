@@ -32,4 +32,8 @@ Use the supplied logo as the Shop-specific visual reference: high-contrast black
 
 ## Delivery boundary
 
-Local source and automated checks may be prepared. Keep production data untouched, do not run a migration against Render, do not deploy the web/backend, and do not publish the new 20-code batch until the user separately authorizes the relevant live actions.
+The user separately authorized the Shop production migration, deployment, and signup-hash provisioning on 2026-12-03; the Shop release was pushed as commit `7c1e03f`. That authorization applies to the isolated Shop tables, Shop routes, and `SHOP_SIGNUP_CODE_HASHES` only.
+
+The root Restaurant-versus-Shop portal is a separately requested, minimal entry-point change. Keep Restaurant sign-in and signup on their existing `/login` and `/signup` routes, preserve the existing signed-in redirect, and keep Shop authentication within `/shop`.
+
+Do not migrate or alter Restaurant tables, codes, accounts, settings, orders, branding, or workflows. Preserve repository copyright, trademark, and AGPL notices.
