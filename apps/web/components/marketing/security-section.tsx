@@ -17,9 +17,9 @@ const points = [
   },
   {
     icon: ScanEye,
-    title: "Your data stays on your server",
+    title: "Protected for growing teams",
     description:
-      "Self-hosted on your own LAN or VPS — no restaurant or customer data is ever sent to a third-party cloud you don't control.",
+      "Role-based access, tenant isolation, secure sessions, and a dependable operational foundation for every location.",
   },
   {
     icon: FileCheck2,
