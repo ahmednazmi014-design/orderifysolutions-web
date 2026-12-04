@@ -65,7 +65,7 @@ export function MarketingFooter() {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border/60 pt-6 sm:flex-row">
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} Nodedr Infotech Private Limited. All rights reserved.
+            &copy; {new Date().getFullYear()} OrderifySolutions™. All rights reserved.
           </p>
           <p className="text-xs text-muted-foreground">Developed by OrderifySolutions.</p>
         </div>
