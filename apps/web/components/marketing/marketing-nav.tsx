@@ -60,7 +60,7 @@ export function MarketingNav() {
               </Button>
             </motion.div>
             <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}>
-              <Button variant="default" size="sm" nativeButton={false} render={<Link href="/signup/shop" />}>
+              <Button variant="default" size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700" nativeButton={false} render={<Link href="/signup/shop" />}>
                 Sign up
               </Button>
             </motion.div>
@@ -102,7 +102,7 @@ export function MarketingNav() {
                 <Button variant="outline" nativeButton={false} render={<Link href="/login/shop" />}>
                   Shop sign in
                 </Button>
-                <Button variant="default" nativeButton={false} render={<Link href="/signup/shop" />}>
+                <Button variant="default" className="bg-emerald-600 text-white hover:bg-emerald-700" nativeButton={false} render={<Link href="/signup/shop" />}>
                   Shop sign up
                 </Button>
               </div>

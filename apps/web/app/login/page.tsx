@@ -82,6 +82,7 @@ export default function LoginPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             OrderifySolutions
           </h1>
+          <p className="text-xs font-bold uppercase tracking-[0.22em] text-primary">Restaurant workspace</p>
           <p className="text-sm text-muted-foreground">{t("login.title")}</p>
         </div>
 
