@@ -28,6 +28,7 @@ const safeUser = (u: ShopUser) => ({
   name: u.name,
   email: u.email,
   shopId: u.shopId,
+  role: u.role,
 });
 @Injectable()
 export class ShopService {
@@ -88,7 +89,7 @@ export class ShopService {
       });
     } catch (e) {
       if (e instanceof UnauthorizedException) throw e;
-      if ((e as any)?.code === 'P2002')
+      if (e?.code === 'P2002')
         throw new ConflictException('Account already exists');
       throw e;
     }
@@ -150,8 +151,21 @@ export class ShopService {
     });
   }
   async createProduct(shopId: string, b: any) {
-    return this.prisma.shopProduct.create({
-      data: { ...b, shopId, price: money(b.price), stock: b.stock ?? 0 },
+    return this.prisma.$transaction(async (tx) => {
+      const product = await tx.shopProduct.create({
+        data: { ...b, shopId, price: money(b.price), stock: b.stock ?? 0 },
+      });
+      if (product.stock.gt(0)) {
+        await tx.shopStockMovement.create({
+          data: {
+            shopId,
+            productId: product.id,
+            quantityDelta: product.stock,
+            reason: 'OPENING_STOCK',
+          },
+        });
+      }
+      return product;
     });
   }
   async updateProduct(shopId: string, id: string, b: any) {
@@ -389,11 +403,23 @@ export class ShopService {
       stockOnHand: p.stock.toNumber(),
     }));
   }
-  async checkout(shopId: string, tillId: string, paymentMethod: string) {
+  async checkout(
+    shopId: string,
+    tillId: string,
+    paymentMethod: string,
+    customerId?: string,
+  ) {
     if (!['CASH', 'CARD', 'OTHER'].includes(paymentMethod))
       throw new BadRequestException('Invalid payment method');
     await this.till(shopId, tillId);
     return this.prisma.$transaction(async (tx) => {
+      if (
+        customerId &&
+        !(await tx.shopCustomer.findFirst({
+          where: { id: customerId, shopId },
+        }))
+      )
+        throw new NotFoundException('Customer not found');
       const cart = await tx.shopCart.findFirst({
         where: { tillId, status: 'OPEN' },
         include: { items: { include: { product: true } } },
@@ -428,6 +454,7 @@ export class ShopService {
           total: money(subtotal.add(taxAmount)),
           currency: account.currency,
           paymentMethod,
+          customerId,
           items: {
             create: cart.items.map((i: any) => {
               const line = money(i.product.price.mul(i.quantity));
@@ -511,6 +538,445 @@ export class ShopService {
       take: 100,
     });
   }
+  async customers(shopId: string) {
+    return this.prisma.shopCustomer.findMany({
+      where: { shopId },
+      orderBy: { name: 'asc' },
+    });
+  }
+  async createCustomer(shopId: string, data: any) {
+    return this.prisma.shopCustomer.create({ data: { ...data, shopId } });
+  }
+  async suppliers(shopId: string) {
+    return this.prisma.shopSupplier.findMany({
+      where: { shopId },
+      orderBy: { name: 'asc' },
+    });
+  }
+  async createSupplier(shopId: string, data: any) {
+    return this.prisma.shopSupplier.create({ data: { ...data, shopId } });
+  }
+  async purchases(shopId: string) {
+    return this.prisma.shopPurchase.findMany({
+      where: { shopId },
+      include: {
+        supplier: { select: { name: true } },
+        items: { include: { product: { select: { name: true, sku: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+  async purchase(shopId: string, data: any) {
+    return this.prisma.$transaction(async (tx) => {
+      if (
+        data.supplierId &&
+        !(await tx.shopSupplier.findFirst({
+          where: { id: data.supplierId, shopId },
+        }))
+      )
+        throw new NotFoundException('Supplier not found');
+      const products = await Promise.all(
+        data.items.map((i: any) =>
+          tx.shopProduct.findFirst({ where: { id: i.productId, shopId } }),
+        ),
+      );
+      if (products.some((p) => !p))
+        throw new NotFoundException('Product not found');
+      const total = money(
+        data.items.reduce(
+          (sum: number, i: any) => sum + i.quantity * i.unitCost,
+          0,
+        ),
+      );
+      const purchase = await tx.shopPurchase.create({
+        data: {
+          shopId,
+          supplierId: data.supplierId,
+          reference: data.reference,
+          total,
+          items: {
+            create: data.items.map((i: any) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+              unitCost: money(i.unitCost),
+            })),
+          },
+        },
+        include: { items: true },
+      });
+      for (const i of data.items) {
+        const updated = await tx.shopProduct.updateMany({
+          where: { id: i.productId, shopId },
+          data: { stock: { increment: i.quantity } },
+        });
+        if (updated.count !== 1)
+          throw new NotFoundException('Product not found');
+        await tx.shopStockMovement.create({
+          data: {
+            shopId,
+            productId: i.productId,
+            quantityDelta: i.quantity,
+            reason: 'PURCHASE',
+            note: data.reference,
+          },
+        });
+      }
+      return purchase;
+    });
+  }
+  async movements(shopId: string) {
+    return this.prisma.shopStockMovement.findMany({
+      where: { shopId },
+      include: { product: { select: { name: true, sku: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+  }
+  async adjustStock(
+    shopId: string,
+    productId: string,
+    delta: number,
+    reason: string,
+    note?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const p = await tx.shopProduct.findFirst({
+        where: { id: productId, shopId },
+      });
+      if (!p) throw new NotFoundException('Product not found');
+      if (p.stock.add(delta).lt(0))
+        throw new BadRequestException('Adjustment would make stock negative');
+      const updated = await tx.shopProduct.updateMany({
+        where: {
+          id: productId,
+          shopId,
+          stock: { gte: delta < 0 ? -delta : 0 },
+        },
+        data: { stock: { increment: delta } },
+      });
+      if (updated.count !== 1)
+        throw new BadRequestException('Stock changed; refresh and retry');
+      return tx.shopStockMovement.create({
+        data: {
+          shopId,
+          productId,
+          quantityDelta: delta,
+          reason,
+          note,
+        },
+      });
+    });
+  }
+  async returnSale(shopId: string, saleId: string, data: any) {
+    return this.prisma.$transaction(async (tx) => {
+      const sale = await tx.shopSale.findFirst({
+        where: { id: saleId, till: { shopId } },
+        include: { items: true },
+      });
+      if (!sale) throw new NotFoundException('Sale not found');
+      let total = new Prisma.Decimal(0);
+      const lines: any[] = [];
+      for (const req of data.items) {
+        const item = await tx.shopSaleItem.findFirst({
+          where: { id: req.saleItemId, saleId },
+        });
+        if (
+          !item ||
+          !sale.items.some((i) => i.id === req.saleItemId) ||
+          req.quantity < 1
+        )
+          throw new BadRequestException('Invalid returned item');
+        const nextReturned = item.returnedQuantity + req.quantity;
+        if (nextReturned > item.quantity)
+          throw new BadRequestException('Return exceeds sold quantity');
+        const claimed = await tx.shopSaleItem.updateMany({
+          where: {
+            id: item.id,
+            saleId,
+            returnedQuantity: item.returnedQuantity,
+          },
+          data: { returnedQuantity: { increment: req.quantity } },
+        });
+        if (claimed.count !== 1)
+          throw new BadRequestException(
+            'Return quantity changed; refresh and retry',
+          );
+        const taxBefore = money(
+          item.taxAmount.mul(item.returnedQuantity).div(item.quantity),
+        );
+        const taxAfter = money(
+          item.taxAmount.mul(nextReturned).div(item.quantity),
+        );
+        const amount = money(
+          item.unitPrice.mul(req.quantity).add(taxAfter.sub(taxBefore)),
+        );
+        total = total.add(amount);
+        lines.push({
+          saleItemId: item.id,
+          productId: item.productId,
+          quantity: req.quantity,
+          amount,
+        });
+      }
+      const ret = await tx.shopSaleReturn.create({
+        data: {
+          shopId,
+          saleId,
+          reason: data.reason,
+          refundMethod: data.refundMethod,
+          total: money(total),
+          items: {
+            create: lines.map(({ saleItemId, quantity, amount }) => ({
+              saleItemId,
+              quantity,
+              amount,
+            })),
+          },
+        },
+        include: { items: true },
+      });
+      for (const l of lines) {
+        const restocked = await tx.shopProduct.updateMany({
+          where: { id: l.productId, shopId },
+          data: { stock: { increment: l.quantity } },
+        });
+        if (restocked.count !== 1)
+          throw new NotFoundException('Returned product not found');
+        await tx.shopStockMovement.create({
+          data: {
+            shopId,
+            productId: l.productId,
+            quantityDelta: l.quantity,
+            reason: 'SALE_RETURN',
+            note: saleId,
+          },
+        });
+      }
+      return ret;
+    });
+  }
+  async report(shopId: string, from?: Date, to?: Date) {
+    if (
+      (from && Number.isNaN(from.getTime())) ||
+      (to && Number.isNaN(to.getTime())) ||
+      (from && to && from > to)
+    )
+      throw new BadRequestException('Invalid report date range');
+    const where = {
+      till: { shopId },
+      createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) },
+    };
+    const [sales, returns, movements, totalProducts, lowStockProducts, top] =
+      await Promise.all([
+        this.prisma.shopSale.aggregate({
+          where,
+          _count: true,
+          _sum: { total: true },
+        }),
+        this.prisma.shopSaleReturn.aggregate({
+          where: {
+            shopId,
+            createdAt: {
+              ...(from ? { gte: from } : {}),
+              ...(to ? { lte: to } : {}),
+            },
+          },
+          _sum: { total: true },
+          _count: true,
+        }),
+        this.prisma.shopStockMovement.count({
+          where: {
+            shopId,
+            createdAt: {
+              ...(from ? { gte: from } : {}),
+              ...(to ? { lte: to } : {}),
+            },
+          },
+        }),
+        this.prisma.shopProduct.count({ where: { shopId } }),
+        this.prisma.shopProduct.count({ where: { shopId, stock: { lte: 5 } } }),
+        this.prisma.shopSaleItem.groupBy({
+          by: ['productId', 'name'],
+          where: {
+            sale: {
+              is: {
+                till: { is: { shopId } },
+                createdAt: {
+                  ...(from ? { gte: from } : {}),
+                  ...(to ? { lte: to } : {}),
+                },
+              },
+            },
+          },
+          _sum: { quantity: true },
+          orderBy: { _sum: { quantity: 'desc' } },
+          take: 5,
+        }),
+      ]);
+    const revenue = sales._sum.total ?? new Prisma.Decimal(0);
+    const refunds = returns._sum.total ?? new Prisma.Decimal(0);
+    return {
+      salesCount: sales._count,
+      revenue: revenue.toNumber(),
+      refunds: refunds.toNumber(),
+      netRevenue: revenue.sub(refunds).toNumber(),
+      salesTotal: revenue.toNumber(),
+      returnsCount: returns._count,
+      returnsTotal: refunds.toNumber(),
+      movementCount: movements,
+      totalProducts,
+      lowStockProducts,
+      lowStockThreshold: 5,
+      topProducts: top.map((p) => ({
+        id: p.productId,
+        name: p.name,
+        quantity: p._sum.quantity ?? 0,
+      })),
+    };
+  }
+  async staff(shopId: string) {
+    return this.prisma.shopUser.findMany({
+      where: { shopId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+  async createStaff(shopId: string, d: any) {
+    const passwordHash = await bcrypt.hash(d.password, 12);
+    return this.prisma.shopUser.create({
+      data: {
+        shopId,
+        name: d.name,
+        email: d.email.toLowerCase(),
+        passwordHash,
+        role: d.role ?? 'CASHIER',
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+  }
+  async openShift(
+    shopId: string,
+    tillId: string,
+    userId: string,
+    openingCash: number,
+  ) {
+    await this.till(shopId, tillId);
+    return this.prisma.$transaction(async (tx) => {
+      if (
+        await tx.shopShift.findFirst({
+          where: { shopId, tillId, closedAt: null },
+        })
+      )
+        throw new ConflictException('Shift already open');
+      return tx.shopShift.create({
+        data: {
+          shopId,
+          tillId,
+          openedById: userId,
+          openingCash: money(openingCash),
+        },
+      });
+    });
+  }
+  async shifts(shopId: string) {
+    return this.prisma.shopShift.findMany({
+      where: { shopId },
+      include: {
+        till: { select: { name: true } },
+        opener: { select: { name: true } },
+        closer: { select: { name: true } },
+      },
+      orderBy: { openedAt: 'desc' },
+      take: 100,
+    });
+  }
+  async closeShift(
+    shopId: string,
+    shiftId: string,
+    userId: string,
+    closingCash: number,
+  ) {
+    const r = await this.prisma.shopShift.updateMany({
+      where: { id: shiftId, shopId, closedAt: null },
+      data: {
+        closedById: userId,
+        closingCash: money(closingCash),
+        closedAt: new Date(),
+      },
+    });
+    if (!r.count) throw new NotFoundException('Open shift not found');
+    return this.prisma.shopShift.findFirst({ where: { id: shiftId, shopId } });
+  }
+  async cartAdd(
+    shopId: string,
+    tillId: string,
+    productId: string,
+    quantity: number,
+  ) {
+    await this.till(shopId, tillId);
+    return this.prisma.$transaction(async (tx) => {
+      const p = await tx.shopProduct.findFirst({
+        where: { id: productId, shopId, active: true },
+      });
+      if (!p) throw new NotFoundException('Product not found');
+      let c = await tx.shopCart.findFirst({
+        where: { tillId, status: 'OPEN' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!c) c = await tx.shopCart.create({ data: { tillId } });
+      await tx.shopCartItem.upsert({
+        where: { cartId_productId: { cartId: c.id, productId } },
+        create: { cartId: c.id, productId, quantity, unitPrice: p.price },
+        update: { quantity: { increment: quantity }, unitPrice: p.price },
+      });
+      return this.cart(tx, c.id, shopId);
+    });
+  }
+  async cartSet(
+    shopId: string,
+    tillId: string,
+    productId: string,
+    quantity: number | null,
+  ) {
+    await this.till(shopId, tillId);
+    const c = await this.prisma.shopCart.findFirst({
+      where: { tillId, status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!c) throw new NotFoundException('Cart not found');
+    if (quantity === null)
+      await this.prisma.shopCartItem.deleteMany({
+        where: { cartId: c.id, productId },
+      });
+    else {
+      if (
+        !(await this.prisma.shopProduct.findFirst({
+          where: { id: productId, shopId },
+        }))
+      )
+        throw new NotFoundException('Product not found');
+      const r = await this.prisma.shopCartItem.updateMany({
+        where: { cartId: c.id, productId },
+        data: { quantity },
+      });
+      if (!r.count) throw new NotFoundException('Cart item not found');
+    }
+    return this.cart(this.prisma, c.id, shopId);
+  }
+
   async logoutScanner(token?: string) {
     if (token)
       await this.prisma.shopScannerSession.updateMany({

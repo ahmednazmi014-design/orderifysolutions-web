@@ -4,6 +4,8 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
+  ForbiddenException,
   Param,
   Query,
   Req,
@@ -32,19 +34,92 @@ const loginSchema = z.object({
   email: z.string().email().max(254),
   password: z.string().min(1).max(128),
 });
-const prod = z.object({
-  name: z.string().trim().min(1).max(200),
-  sku: z.string().max(100).nullable().optional(),
-  barcode: z.string().max(100).nullable().optional(),
-  category: z.string().max(100).nullable().optional(),
-  price: z.coerce.number().finite().nonnegative(),
-  stock: z.coerce.number().finite().nonnegative().optional(),
-  taxConfig: z.unknown().optional(),
-  active: z.boolean().optional(),
-});
+const prod = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    sku: z.string().max(100).nullable().optional(),
+    barcode: z.string().max(100).nullable().optional(),
+    category: z.string().max(100).nullable().optional(),
+    price: z.coerce.number().finite().nonnegative(),
+    stock: z.coerce.number().finite().nonnegative().optional(),
+    taxConfig: z.unknown().optional(),
+    active: z.boolean().optional(),
+  })
+  .strict();
+const contactSchema = z
+  .object({
+    name: z.string().trim().min(1).max(160),
+    phone: z.string().max(40).optional(),
+    email: z.string().email().max(254).optional(),
+    notes: z.string().max(1000).optional(),
+  })
+  .strict();
+const purchaseSchema = z
+  .object({
+    supplierId: z.string().optional(),
+    reference: z.string().max(120).optional(),
+    items: z
+      .array(
+        z.object({
+          productId: z.string().min(1),
+          quantity: z.coerce.number().positive().max(100000),
+          unitCost: z.coerce.number().nonnegative().max(100000000),
+        }),
+      )
+      .min(1)
+      .max(500),
+  })
+  .strict();
+const adjustmentSchema = z
+  .object({
+    productId: z.string().min(1),
+    quantityDelta: z.coerce
+      .number()
+      .finite()
+      .refine((v) => v !== 0),
+    reason: z.string().trim().min(1).max(100),
+    note: z.string().max(500).optional(),
+  })
+  .strict();
+const returnSchema = z
+  .object({
+    reason: z.string().max(500).optional(),
+    refundMethod: z.enum(['CASH', 'CARD', 'OTHER']),
+    items: z
+      .array(
+        z.object({
+          saleItemId: z.string().min(1),
+          quantity: z.coerce.number().int().positive(),
+        }),
+      )
+      .min(1)
+      .max(500),
+  })
+  .strict();
+const staffSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    email: z.string().email().max(254),
+    password: z.string().min(10).max(128),
+    role: z.enum(['STAFF', 'CASHIER', 'MANAGER']).optional(),
+  })
+  .strict();
+const cashSchema = z
+  .object({ cash: z.coerce.number().finite().nonnegative().max(100000000) })
+  .strict();
+const cartSchema = z
+  .object({
+    productId: z.string().min(1),
+    quantity: z.coerce.number().int().positive().max(9999),
+  })
+  .strict();
 @Controller('v1/shop')
 export class ShopController {
   constructor(private readonly shop: ShopService) {}
+  private requireManager(r: Request) {
+    const role = (r as any).shopUser?.role;
+    if (role !== 'OWNER' && role !== 'MANAGER') throw new ForbiddenException();
+  }
   private setCookie(res: Response, name: string, token: string) {
     res.cookie(name, token, {
       httpOnly: true,
@@ -89,7 +164,13 @@ export class ShopController {
       account: await (this.shop as any).prisma.shopAccount.findUnique({
         where: { id: u.shopId },
       }),
-      user: { id: u.id, name: u.name, email: u.email, shopId: u.shopId },
+      user: {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        shopId: u.shopId,
+        role: u.role,
+      },
     };
   }
   @Post('auth/logout') async logout(
@@ -107,6 +188,7 @@ export class ShopController {
     @Req() r: Request,
     @Body() raw: unknown,
   ) {
+    this.requireManager(r);
     const settings = z
       .object({
         country: z
@@ -138,6 +220,7 @@ export class ShopController {
     @Req() r: Request,
     @Body() b: unknown,
   ) {
+    this.requireManager(r);
     return this.shop.createProduct((r as any).shopUser.shopId, parse(prod, b));
   }
   @UseGuards(ShopAuthGuard) @Patch('products/:id') updateProduct(
@@ -145,10 +228,11 @@ export class ShopController {
     @Param('id') id: string,
     @Body() b: unknown,
   ) {
+    this.requireManager(r);
     return this.shop.updateProduct(
       (r as any).shopUser.shopId,
       id,
-      parse(prod.partial(), b),
+      parse(prod.omit({ stock: true }).partial(), b),
     );
   }
   @UseGuards(ShopAuthGuard) @Post('tills') createTill(
@@ -177,10 +261,184 @@ export class ShopController {
     @Param('id') id: string,
     @Body() b: any,
   ) {
-    return this.shop.checkout((r as any).shopUser.shopId, id, b?.paymentMethod);
+    const v = parse(
+      z
+        .object({
+          paymentMethod: z.enum(['CASH', 'CARD', 'OTHER']),
+          customerId: z.string().optional(),
+        })
+        .strict(),
+      b,
+    );
+    return this.shop.checkout(
+      (r as any).shopUser.shopId,
+      id,
+      v.paymentMethod,
+      v.customerId,
+    );
   }
   @UseGuards(ShopAuthGuard) @Get('sales') sales(@Req() r: Request) {
     return this.shop.sales((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Get('customers') customers(@Req() r: Request) {
+    return this.shop.customers((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Post('customers') createCustomer(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    return this.shop.createCustomer(
+      (r as any).shopUser.shopId,
+      parse(contactSchema, b),
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Get('suppliers') suppliers(@Req() r: Request) {
+    return this.shop.suppliers((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Post('suppliers') createSupplier(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    this.requireManager(r);
+    return this.shop.createSupplier(
+      (r as any).shopUser.shopId,
+      parse(contactSchema, b),
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Post('purchases') purchase(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    this.requireManager(r);
+    return this.shop.purchase(
+      (r as any).shopUser.shopId,
+      parse(purchaseSchema, b),
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Get('purchases') purchases(@Req() r: Request) {
+    return this.shop.purchases((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Get('inventory/movements') movements(
+    @Req() r: Request,
+  ) {
+    return this.shop.movements((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Post('inventory/adjustments') adjustment(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    this.requireManager(r);
+    const v = parse(adjustmentSchema, b);
+    return this.shop.adjustStock(
+      (r as any).shopUser.shopId,
+      v.productId,
+      v.quantityDelta,
+      v.reason,
+      v.note,
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Post('sales/:id/returns') returnSale(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.shop.returnSale(
+      (r as any).shopUser.shopId,
+      id,
+      parse(returnSchema, b),
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Get('reports/summary') report(
+    @Req() r: Request,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.shop.report(
+      (r as any).shopUser.shopId,
+      from ? new Date(from) : undefined,
+      to ? new Date(to) : undefined,
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Get('staff') staff(@Req() r: Request) {
+    if ((r as any).shopUser.role !== 'OWNER') throw new ForbiddenException();
+    return this.shop.staff((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Post('staff') createStaff(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    if ((r as any).shopUser.role !== 'OWNER') throw new ForbiddenException();
+    return this.shop.createStaff(
+      (r as any).shopUser.shopId,
+      parse(staffSchema, b),
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Post('tills/:id/shifts/open') openShift(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.shop.openShift(
+      (r as any).shopUser.shopId,
+      id,
+      (r as any).shopUser.id,
+      parse(cashSchema, b).cash,
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Get('shifts') shifts(@Req() r: Request) {
+    return this.shop.shifts((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Post('shifts/:id/close') closeShift(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.shop.closeShift(
+      (r as any).shopUser.shopId,
+      id,
+      (r as any).shopUser.id,
+      parse(cashSchema, b).cash,
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Post('tills/:id/cart/items') addCart(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    const v = parse(cartSchema, b);
+    return this.shop.cartAdd(
+      (r as any).shopUser.shopId,
+      id,
+      v.productId,
+      v.quantity,
+    );
+  }
+  @UseGuards(ShopAuthGuard)
+  @Patch('tills/:id/cart/items/:productId')
+  updateCart(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Param('productId') p: string,
+    @Body() b: unknown,
+  ) {
+    return this.shop.cartSet(
+      (r as any).shopUser.shopId,
+      id,
+      p,
+      parse(
+        z.object({ quantity: z.coerce.number().int().positive().max(9999) }),
+        b,
+      ).quantity,
+    );
+  }
+  @UseGuards(ShopAuthGuard)
+  @Delete('tills/:id/cart/items/:productId')
+  removeCart(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Param('productId') p: string,
+  ) {
+    return this.shop.cartSet((r as any).shopUser.shopId, id, p, null);
   }
   @Post('pairings/claim')
   @Throttle({ default: { limit: 10, ttl: 60000 } })

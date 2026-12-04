@@ -3,12 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, Search, ScanLine, X } from "lucide-react";
 import Image from "next/image";
+import { nativePlatform, plugin } from "@/lib/native";
 
 type Session = { tillId: string; tillName: string; expiresAt: string };
 type Product = { id: string; name: string; sku?: string | null; barcode?: string | null; price?: number | string; stockOnHand?: number | string };
 type Detector = { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> };
 type DetectorCtor = new (options?: { formats?: string[] }) => Detector;
 type ScannerWindow = Window & { BarcodeDetector?: DetectorCtor };
+type BarcodePlugin = {
+  checkPermissions: () => Promise<{ camera: string }>;
+  requestPermissions: () => Promise<{ camera: string }>;
+  startScan: (options: { formats: string[]; lensFacing: "BACK" }) => Promise<void>;
+  stopScan: () => Promise<void>;
+  addListener: (event: "barcodesScanned", callback: (event: { barcodes: Array<{ rawValue?: string; displayValue?: string }> }) => void) => Promise<{ remove: () => Promise<void> }>;
+  openSettings: () => Promise<void>;
+};
 const API = "/api/v1/shop";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -29,8 +38,13 @@ export function ShopScanner() {
   const [products, setProducts] = useState<Product[]>([]);
   const [rtl, setRtl] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [settingsAvailable, setSettingsAvailable] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const nativeListenerRef = useRef<{ remove: () => Promise<void> } | null>(null);
+  const nativePluginRef = useRef<BarcodePlugin | null>(null);
+  const scanActiveRef = useRef(false);
+  const loopTimerRef = useRef<number | null>(null);
   const scanLock = useRef(false);
   const lastSeen = useRef<string | null>(null);
   const t = (en: string, ur: string) => rtl ? ur : en;
@@ -86,35 +100,93 @@ export function ShopScanner() {
   };
 
   const stopCamera = useCallback(() => {
+    scanActiveRef.current = false;
+    if (loopTimerRef.current !== null) window.clearTimeout(loopTimerRef.current);
+    loopTimerRef.current = null;
+    document.body.classList.remove("shop-native-scan-active");
+    document.documentElement.classList.remove("shop-native-scan-active");
     streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
+    const listener = nativeListenerRef.current; nativeListenerRef.current = null;
+    const native = nativePluginRef.current; nativePluginRef.current = null;
+    if (listener) void listener.remove().catch(() => undefined);
+    if (native) void native.stopScan().catch(() => undefined);
     setCamera(false);
   }, []);
-  useEffect(() => () => { streamRef.current?.getTracks().forEach((track) => track.stop()); }, []);
+  useEffect(() => () => {
+    scanActiveRef.current = false;
+    if (loopTimerRef.current !== null) window.clearTimeout(loopTimerRef.current);
+    document.body.classList.remove("shop-native-scan-active");
+    document.documentElement.classList.remove("shop-native-scan-active");
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    if (videoRef.current) videoRef.current.srcObject = null;
+    const listener = nativeListenerRef.current;
+    if (listener) void listener.remove().catch(() => undefined);
+    if (nativePluginRef.current) void nativePluginRef.current.stopScan().catch(() => undefined);
+    nativeListenerRef.current = null; nativePluginRef.current = null;
+  }, []);
 
   const startCamera = async () => {
-    setError("");
+    setError(""); setNotice(""); setSettingsAvailable(false);
+    if (nativePlatform() === "ANDROID") {
+      const scanner = plugin<BarcodePlugin>("BarcodeScanner");
+      if (!scanner) { setError(t("Native scanner is unavailable. Enter the barcode manually instead.", "اسکینر دستیاب نہیں۔ بارکوڈ دستی درج کریں۔")); return; }
+      nativePluginRef.current = scanner;
+      try {
+        let permission = await scanner.checkPermissions();
+        if (permission.camera !== "granted" && permission.camera !== "limited") permission = await scanner.requestPermissions();
+        if (permission.camera !== "granted" && permission.camera !== "limited") {
+          nativePluginRef.current = null;
+          setSettingsAvailable(true);
+          setError(t("Camera permission was denied. Retry or open app settings to allow camera access; manual entry is still available.", "کیمرے کی اجازت نہیں ملی۔ دوبارہ کوشش کریں یا ترتیبات میں اجازت دیں؛ دستی اندراج دستیاب ہے۔")); return;
+        }
+        scanActiveRef.current = true;
+        nativeListenerRef.current = await scanner.addListener("barcodesScanned", (event) => {
+          if (!scanActiveRef.current || scanLock.current) return;
+          const value = event.barcodes.map((barcode) => (barcode.rawValue || barcode.displayValue)?.trim()).find(Boolean);
+          if (!value) { lastSeen.current = null; return; }
+          if (value !== lastSeen.current) {
+            lastSeen.current = value;
+            void submitCode(value);
+          }
+        });
+        document.documentElement.classList.add("shop-native-scan-active");
+        document.body.classList.add("shop-native-scan-active");
+        await scanner.startScan({ formats: ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "QR_CODE", "ITF", "CODABAR", "DATA_MATRIX"], lensFacing: "BACK" });
+        setCamera(true);
+      } catch (e) {
+        stopCamera();
+        const denied = e instanceof Error && /permission|denied/i.test(e.message);
+        setSettingsAvailable(denied);
+        setError(denied ? t("Camera permission was denied. Allow it in app settings or enter the barcode manually.", "کیمرے کی اجازت نہیں ملی۔ ترتیبات میں اجازت دیں یا بارکوڈ دستی درج کریں۔") : t("Native camera could not start. Enter the barcode manually.", "کیمرہ شروع نہیں ہو سکا۔ بارکوڈ دستی درج کریں۔"));
+      }
+      return;
+    }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setError(t("Camera requires HTTPS (or localhost) and browser camera support. Enter a barcode below instead.", "کیمرہ کے لیے HTTPS (یا localhost) اور براؤزر سپورٹ ضروری ہے۔ نیچے بارکوڈ درج کریں۔")); return;
     }
-    const DetectorClass = (window as ScannerWindow).BarcodeDetector;
-    if (!DetectorClass) { setError(t("This browser cannot scan supported barcode/QR formats. Enter the code below instead.", "یہ براؤزر بارکوڈ/QR اسکین نہیں کر سکتا۔ نیچے کوڈ درج کریں۔")); return; }
     try {
-      const detector = new DetectorClass({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code", "itf", "codabar", "data_matrix"] });
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-      streamRef.current = stream; setCamera(true);
+      streamRef.current = stream;
+      const DetectorClass = (window as ScannerWindow).BarcodeDetector;
+      if (!DetectorClass) {
+        stopCamera();
+        setError(t("This browser cannot scan supported barcode/QR formats. Camera access was requested; enter the code below instead.", "یہ براؤزر بارکوڈ/QR اسکین نہیں کر سکتا۔ نیچے کوڈ درج کریں۔")); return;
+      }
+      const detector = new DetectorClass({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code", "itf", "codabar", "data_matrix"] });
+      scanActiveRef.current = true; setCamera(true);
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
       const loop = async () => {
-        if (!streamRef.current || !videoRef.current) return;
+        if (!scanActiveRef.current || !streamRef.current || !videoRef.current) return;
         try {
           const found = await detector.detect(videoRef.current);
           const current = found.map((item) => item.rawValue?.trim()).find(Boolean) ?? null;
           if (!current) lastSeen.current = null;
           else if (current !== lastSeen.current && !scanLock.current) { lastSeen.current = current; void submitCode(current); }
         } catch { /* Unsupported frame: the manual code field remains available. */ }
-        if (streamRef.current) window.setTimeout(loop, 250);
+        if (scanActiveRef.current && streamRef.current) loopTimerRef.current = window.setTimeout(loop, 250);
       };
-      window.setTimeout(loop, 250);
+      loopTimerRef.current = window.setTimeout(loop, 250);
     } catch (e) {
       stopCamera();
       const reason = e instanceof DOMException && e.name === "NotAllowedError" ? t("Camera permission was denied. Allow camera access or enter the barcode manually.", "کیمرے کی اجازت نہیں ملی۔ اجازت دیں یا بارکوڈ دستی درج کریں۔") : t("Camera could not start. Enter the barcode manually.", "کیمرہ شروع نہیں ہو سکا۔ بارکوڈ دستی درج کریں۔");
@@ -135,7 +207,8 @@ export function ShopScanner() {
         <div className="mt-4 flex gap-2">
           {!camera ? <button disabled={!session || busy} onClick={() => void startCamera()} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-700 px-3 font-semibold text-white disabled:opacity-50"><Camera className="h-5 w-5" />{t("Start camera", "کیمرہ شروع کریں")}</button> : <button onClick={stopCamera} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 font-semibold text-white"><CameraOff className="h-5 w-5" />{t("Stop camera", "کیمرہ بند کریں")}</button>}
         </div>
-        {camera && <div className="relative mt-3 overflow-hidden rounded-xl bg-black"><video ref={videoRef} muted playsInline className="aspect-[4/3] w-full object-cover"/><div className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/80" aria-hidden="true"><ScanLine className="absolute -right-2 -top-2 h-5 w-5 text-white"/></div></div>}
+        {settingsAvailable && <button type="button" onClick={() => { const scanner = plugin<BarcodePlugin>("BarcodeScanner"); if (scanner) void scanner.openSettings().catch(() => setError(t("Could not open app settings. Enter the barcode manually.", "ترتیبات نہیں کھل سکیں۔ بارکوڈ دستی درج کریں۔"))); }} className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold">{t("Open app settings", "ایپ کی ترتیبات کھولیں")}</button>}
+        {camera && nativePlatform() !== "ANDROID" && <div className="relative mt-3 overflow-hidden rounded-xl bg-black"><video ref={videoRef} muted playsInline className="aspect-[4/3] w-full object-cover"/><div className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/80" aria-hidden="true"><ScanLine className="absolute -right-2 -top-2 h-5 w-5 text-white"/></div></div>}
         <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submitCode(code); }}>
           <label htmlFor="barcode" className="mb-1 block text-sm font-semibold">{t("Barcode or product code", "بارکوڈ یا پروڈکٹ کوڈ")}</label>
           <div className="flex gap-2"><input id="barcode" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className="min-h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-base" placeholder={t("Enter or scan code", "کوڈ درج یا اسکین کریں")} /><button disabled={!session || busy || !code.trim()} className="min-h-12 rounded-xl bg-indigo-700 px-4 font-semibold text-white disabled:opacity-50">{t("Add", "شامل کریں")}</button></div>
@@ -151,5 +224,12 @@ export function ShopScanner() {
         <p className="mt-5 text-center text-xs text-slate-500">OrderifySolutions · Developed by Ahmed</p>
       </section>
     </div>
+      {camera && nativePlatform() === "ANDROID" && <button type="button" onClick={stopCamera} className="shop-native-stop fixed right-4 top-4 z-[10000] flex min-h-12 items-center gap-2 rounded-full bg-slate-900/90 px-4 font-semibold text-white shadow-lg"><CameraOff className="h-5 w-5" />{t("Stop camera", "کیمرہ بند کریں")}</button>}
+      <style jsx global>{`
+        html.shop-native-scan-active,
+        html.shop-native-scan-active body { background: transparent !important; }
+        body.shop-native-scan-active { visibility: hidden !important; background: transparent !important; }
+        body.shop-native-scan-active .shop-native-stop { visibility: visible !important; }
+      `}</style>
   </main>;
 }
