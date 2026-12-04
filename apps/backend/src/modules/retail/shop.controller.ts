@@ -54,6 +54,15 @@ const contactSchema = z
     notes: z.string().max(1000).optional(),
   })
   .strict();
+const khataEntrySchema = z
+  .object({
+    customerId: z.string().min(1),
+    amount: z.coerce.number().finite().positive().max(100000000),
+    note: z.string().trim().max(500).optional(),
+    saleId: z.string().min(1).optional(),
+    clientRequestId: z.string().max(128).optional(),
+  })
+  .strict();
 const purchaseSchema = z
   .object({
     supplierId: z.string().optional(),
@@ -290,6 +299,39 @@ export class ShopController {
     return this.shop.createCustomer(
       (r as any).shopUser.shopId,
       parse(contactSchema, b),
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Get('khata') khata(@Req() r: Request) {
+    return this.shop.khata((r as any).shopUser.shopId);
+  }
+  @UseGuards(ShopAuthGuard) @Post('khata/credit') khataCredit(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    const v = parse(khataEntrySchema, b);
+    return this.shop.addKhataEntry(
+      (r as any).shopUser.shopId,
+      v.customerId,
+      v.amount,
+      'CREDIT',
+      v.note,
+      v.saleId,
+      v.clientRequestId,
+    );
+  }
+  @UseGuards(ShopAuthGuard) @Post('khata/payment') khataPayment(
+    @Req() r: Request,
+    @Body() b: unknown,
+  ) {
+    const v = parse(khataEntrySchema, b);
+    return this.shop.addKhataEntry(
+      (r as any).shopUser.shopId,
+      v.customerId,
+      v.amount,
+      'PAYMENT',
+      v.note,
+      undefined,
+      v.clientRequestId,
     );
   }
   @UseGuards(ShopAuthGuard) @Get('suppliers') suppliers(@Req() r: Request) {

@@ -984,4 +984,68 @@ export class ShopService {
         data: { revokedAt: new Date() },
       });
   }
+
+  async khata(shopId: string) {
+    const customers = await this.prisma.shopCustomer.findMany({
+      where: { shopId },
+      include: {
+        khataEntries: { orderBy: { createdAt: 'desc' }, take: 50 },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return customers.map((customer) => ({
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email,
+      balance: customer.khataEntries
+        .reduce((total, entry) => total.add(entry.amount), new Prisma.Decimal(0))
+        .toDecimalPlaces(2)
+        .toNumber(),
+      entries: customer.khataEntries.map((entry) => ({
+        id: entry.id,
+        type: entry.type,
+        amount: entry.amount.toNumber(),
+        note: entry.note,
+        saleId: entry.saleId,
+        createdAt: entry.createdAt,
+      })),
+    }));
+  }
+
+  async addKhataEntry(
+    shopId: string,
+    customerId: string,
+    amount: number,
+    type: 'CREDIT' | 'PAYMENT',
+    note?: string,
+    saleId?: string,
+    clientRequestId?: string,
+  ) {
+    const value = money(amount);
+    if (value.lte(0)) throw new BadRequestException('Amount must be greater than zero');
+    return this.prisma.$transaction(async (tx) => {
+      const customer = await tx.shopCustomer.findFirst({ where: { id: customerId, shopId } });
+      if (!customer) throw new NotFoundException('Shop customer not found');
+      if (saleId) {
+        const sale = await tx.shopSale.findFirst({ where: { id: saleId, till: { shopId } } });
+        if (!sale) throw new NotFoundException('Shop sale not found');
+      }
+      if (clientRequestId) {
+        const existing = await tx.shopKhataEntry.findUnique({ where: { clientRequestId } });
+        if (existing) return existing;
+      }
+      return tx.shopKhataEntry.create({
+        data: {
+          shopId,
+          customerId,
+          saleId,
+          type,
+          amount: type === 'PAYMENT' ? value.neg() : value,
+          note: note?.trim() || undefined,
+          clientRequestId,
+        },
+      });
+    });
+  }
 }

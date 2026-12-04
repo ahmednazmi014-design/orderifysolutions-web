@@ -69,7 +69,7 @@ export class PublicMenuService {
   async getMenuByStorefront(slug: string) {
     const branch = await this.prisma.branch.findUnique({
       where: { publicSlug: slug },
-      include: { restaurant: true },
+      include: { restaurant: true, floors: { include: { tables: true } } },
     });
     if (!branch || !branch.isActive) throw new NotFoundException('This restaurant storefront is not available');
     return {
@@ -81,16 +81,32 @@ export class PublicMenuService {
       taxMode: branch.taxMode,
       timezone: branch.restaurant.timezone,
       categories: await this.menuCategoriesForBranch(branch.id),
+      tables: branch.floors.flatMap((floor) => floor.tables)
+        .filter((table) => !table.hidden)
+        .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
+        .map((table) => ({ id: table.id, number: table.number, name: table.name })),
       ordering: { enabled: true, minimum: Number(branch.restaurant.onlineMinOrderAmount) },
     };
   }
 
-  async createStorefrontOrder(slug: string, items: CartItemDto[], guestName: string, idempotencyKey?: string) {
+  async createStorefrontOrder(
+    slug: string,
+    items: CartItemDto[],
+    guestName: string,
+    idempotencyKey?: string,
+    orderType: 'TAKEAWAY' | 'DINE_IN' = 'TAKEAWAY',
+    tableId?: string,
+  ) {
     const branch = await this.prisma.branch.findUnique({ where: { publicSlug: slug }, include: { restaurant: true } });
     if (!branch || !branch.isActive) throw new NotFoundException('This restaurant storefront is not available');
+    if (orderType === 'DINE_IN') {
+      if (!tableId) throw new BadRequestException('Please choose your table number');
+      const table = await this.prisma.table.findFirst({ where: { id: tableId, floor: { branchId: branch.id }, hidden: false } });
+      if (!table) throw new BadRequestException('That table is not available');
+    }
     const staff = await this.prisma.userBranch.findFirst({ where: { branchId: branch.id }, orderBy: { userId: 'asc' } });
     if (!staff) throw new NotFoundException('This restaurant cannot receive online orders yet');
-    return this.ordersService.createOrder(branch.id, staff.userId, { type: 'TAKEAWAY', guestName, items }, {
+    return this.ordersService.createOrder(branch.id, staff.userId, { type: orderType, tableId: orderType === 'DINE_IN' ? tableId : undefined, guestName, items }, {
       channel: 'ONLINE',
       requireAcceptance: true,
       clientRequestId: idempotencyKey,
@@ -116,6 +132,7 @@ export class PublicMenuService {
             description: true,
             imageUrl: true,
             price: true,
+            halfPrice: true,
             pausedUntil: true,
             taxRatePercent: true,
             isVeg: true,

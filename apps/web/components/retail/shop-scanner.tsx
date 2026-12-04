@@ -171,7 +171,7 @@ export function ShopScanner() {
       const DetectorClass = (window as ScannerWindow).BarcodeDetector;
       if (!DetectorClass) {
         stopCamera();
-        setError(t("This browser cannot scan supported barcode/QR formats. Camera access was requested; enter the code below instead.", "یہ براؤزر بارکوڈ/QR اسکین نہیں کر سکتا۔ نیچے کوڈ درج کریں۔")); return;
+        setNotice(t("Camera access is available, but this browser cannot decode barcode/QR formats. Use the manual barcode field below; it is fully supported.", "کیمرہ دستیاب ہے، لیکن یہ براؤزر بارکوڈ/QR نہیں پڑھ سکتا۔ نیچے دستی بارکوڈ فیلڈ استعمال کریں۔")); return;
       }
       const detector = new DetectorClass({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code", "itf", "codabar", "data_matrix"] });
       scanActiveRef.current = true; setCamera(true);
@@ -211,7 +211,7 @@ export function ShopScanner() {
         {camera && nativePlatform() !== "ANDROID" && <div className="relative mt-3 overflow-hidden rounded-xl bg-black"><video ref={videoRef} muted playsInline className="aspect-[4/3] w-full object-cover"/><div className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/80" aria-hidden="true"><ScanLine className="absolute -right-2 -top-2 h-5 w-5 text-white"/></div></div>}
         <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submitCode(code); }}>
           <label htmlFor="barcode" className="mb-1 block text-sm font-semibold">{t("Barcode or product code", "بارکوڈ یا پروڈکٹ کوڈ")}</label>
-          <div className="flex gap-2"><input id="barcode" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className="min-h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-base" placeholder={t("Enter or scan code", "کوڈ درج یا اسکین کریں")} /><button disabled={!session || busy || !code.trim()} className="min-h-12 rounded-xl bg-indigo-700 px-4 font-semibold text-white disabled:opacity-50">{t("Add", "شامل کریں")}</button></div>
+          <div className="flex gap-2"><input id="barcode" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className="min-h-12 min-w-0 flex-1 rounded-xl border-2 border-indigo-300 px-3 text-base shadow-sm focus:border-indigo-600 focus:outline-none" placeholder={t("Enter or scan code", "کوڈ درج یا اسکین کریں")} /><button disabled={!session || busy || !code.trim()} className="min-h-12 rounded-xl bg-indigo-700 px-4 font-semibold text-white disabled:opacity-50">{t("Add", "شامل کریں")}</button></div>
         </form>
         <div className="my-5 border-t border-slate-200" />
         <form onSubmit={(e) => { e.preventDefault(); void lookup(); }}>

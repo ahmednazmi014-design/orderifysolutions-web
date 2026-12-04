@@ -3959,6 +3959,7 @@ model ShopAccount {
   stockMovements ShopStockMovement[]
   saleReturns    ShopSaleReturn[]
   shifts         ShopShift[]
+  khataEntries   ShopKhataEntry[]
 
   @@map("shop_accounts")
 }
@@ -4123,6 +4124,7 @@ model ShopSale {
   items         ShopSaleItem[]
   customer      ShopCustomer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
   returns       ShopSaleReturn[]
+  khataEntries  ShopKhataEntry[]
 
   @@index([tillId, createdAt])
   @@map("shop_sales")
@@ -4160,6 +4162,7 @@ model ShopCustomer {
   notes     String?
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
+  khataEntries ShopKhataEntry[]
 
   @@index([shopId, name])
   @@map("shop_customers")
@@ -4271,4 +4274,25 @@ model ShopShift {
   @@index([shopId, openedAt])
   @@index([tillId, closedAt])
   @@map("shop_shifts")
+}
+
+// Shop-only customer credit ledger. Positive amounts increase the customer's outstanding balance;
+// negative amounts record payments or credits. Restaurant customers and accounting are not involved.
+model ShopKhataEntry {
+  id          String       @id @default(cuid())
+  shopId      String
+  customerId  String
+  saleId      String?
+  type        String
+  amount      Decimal      @db.Decimal(12, 2)
+  note        String?
+  clientRequestId String?  @unique
+  createdAt   DateTime     @default(now())
+  shop        ShopAccount  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer    ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sale        ShopSale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, customerId, createdAt])
+  @@index([shopId, createdAt])
+  @@map("shop_khata_entries")
 }

@@ -41,12 +41,14 @@ export class PublicMenuController {
   @Post('store/:slug/order')
   @UsePipes(new ZodValidationPipe(publicOrderSchema))
   createStorefrontOrder(@Param('slug') slug: string, @Body() body: unknown) {
-    const { items, guestName, idempotencyKey } = body as {
+    const { items, guestName, idempotencyKey, orderType, tableId } = body as {
       items: never;
       guestName: string;
       idempotencyKey?: string;
+      orderType?: 'TAKEAWAY' | 'DINE_IN';
+      tableId?: string;
     };
-    return this.publicMenuService.createStorefrontOrder(slug, items, guestName, idempotencyKey);
+    return this.publicMenuService.createStorefrontOrder(slug, items, guestName, idempotencyKey, orderType, tableId);
   }
 
   // Tighter than the app-wide default (300/min) — this is unauthenticated

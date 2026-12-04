@@ -117,13 +117,14 @@ export type AddOrderItemsDto = z.infer<typeof addOrderItemsSchema>;
 // Portions/custom prices are staff-only: the public menu never publishes
 // halfPrice, so a crafted HALF request would use an unpublished price point.
 export const publicCartItemSchema = cartItemSchema.omit({
-  portion: true,
   customPrice: true,
   customLabel: true,
-});
+}).extend({ portion: z.enum(["HALF", "FULL"]).optional() });
 export const publicOrderSchema = z.object({
   guestName: z.string().trim().min(1, "Please enter your name").max(60),
   items: z.array(publicCartItemSchema).min(1),
+  orderType: z.enum(["TAKEAWAY", "DINE_IN"]).default("TAKEAWAY"),
+  tableId: z.string().trim().min(1).optional(),
   // How the guest will pay. Omitted = the older behaviour (no payment choice).
   payment: z.enum(["CASH", "ONLINE"]).optional(),
   // Made by the phone for this basket and reused on every retry, so a double tap or a dropped connection
