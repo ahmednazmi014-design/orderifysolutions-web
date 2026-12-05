@@ -28,6 +28,26 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 const eventId = () => crypto.randomUUID();
+let scanAudioContext: AudioContext | null = null;
+
+function playScanBeep() {
+  if (typeof window === "undefined") return;
+  const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return;
+  scanAudioContext ??= new AudioContextClass();
+  const context = scanAudioContext;
+  if (context.state === "suspended") void context.resume();
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = "square";
+  oscillator.frequency.value = 880;
+  gain.gain.setValueAtTime(0.0001, context.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.16, context.currentTime + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.12);
+  oscillator.connect(gain).connect(context.destination);
+  oscillator.start();
+  oscillator.stop(context.currentTime + 0.13);
+}
 
 export function ShopScanner() {
   const [session, setSession] = useState<Session | null>(null);
@@ -152,6 +172,7 @@ export function ShopScanner() {
           if (!value) { lastSeen.current = null; return; }
           if (value !== lastSeen.current) {
             lastSeen.current = value;
+            playScanBeep();
             void submitCode(value);
           }
         });
@@ -186,6 +207,7 @@ export function ShopScanner() {
             const value = result?.getText()?.trim();
             if (value && value !== lastSeen.current && !scanLock.current) {
               lastSeen.current = value;
+              playScanBeep();
               void submitCode(value);
             }
           },
@@ -203,7 +225,7 @@ export function ShopScanner() {
           const found = await detector.detect(video);
           const current = found.map((item) => item.rawValue?.trim()).find(Boolean) ?? null;
           if (!current) lastSeen.current = null;
-          else if (current !== lastSeen.current && !scanLock.current) { lastSeen.current = current; void submitCode(current); }
+          else if (current !== lastSeen.current && !scanLock.current) { lastSeen.current = current; playScanBeep(); void submitCode(current); }
         } catch { /* Unsupported frame: the manual code field remains available. */ }
         if (scanActiveRef.current && streamRef.current) loopTimerRef.current = window.setTimeout(loop, 250);
       };
@@ -253,4 +275,56 @@ export function ShopScanner() {
         body.shop-native-scan-active .shop-native-stop { visibility: visible !important; }
       `}</style>
   </main>;
+}
+
+export function ShopBarcodeCamera({ onDetected, label = "Open camera" }: { onDetected: (value: string) => void; label?: string }) {
+  const [active, setActive] = useState(false);
+  const [error, setError] = useState("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const controlsRef = useRef<IScannerControls | null>(null);
+  const lastValueRef = useRef<string | null>(null);
+
+  const stop = useCallback(() => {
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+    setActive(false);
+  }, []);
+
+  useEffect(() => () => { controlsRef.current?.stop(); }, []);
+
+  const start = async () => {
+    setError("");
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setError("Camera requires HTTPS and browser camera support.");
+      return;
+    }
+    try {
+      setActive(true);
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      const video = videoRef.current;
+      if (!video) throw new Error("Camera preview could not be opened");
+      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      const reader = new BrowserMultiFormatReader();
+      controlsRef.current = await reader.decodeFromConstraints(
+        { video: { facingMode: { ideal: "environment" } }, audio: false },
+        video,
+        (result) => {
+          const value = result?.getText()?.trim();
+          if (!value || value === lastValueRef.current) return;
+          lastValueRef.current = value;
+          playScanBeep();
+          onDetected(value);
+        },
+      );
+    } catch (cause) {
+      stop();
+      setError(cause instanceof DOMException && cause.name === "NotAllowedError" ? "Camera permission was denied." : "Camera could not start.");
+    }
+  };
+
+  return <div className="space-y-2">
+    {!active ? <button type="button" onClick={() => void start()} className="min-h-10 rounded-lg border border-emerald-700 px-3 text-sm font-semibold text-emerald-800">{label}</button> : <button type="button" onClick={stop} className="min-h-10 rounded-lg bg-zinc-800 px-3 text-sm font-semibold text-white">Stop camera</button>}
+    {active && <video ref={videoRef} muted playsInline autoPlay className="aspect-[4/3] w-full rounded-xl bg-black object-cover" aria-label="Barcode camera preview" />}
+    {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+  </div>;
 }
