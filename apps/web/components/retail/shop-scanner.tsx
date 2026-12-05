@@ -165,14 +165,15 @@ export function ShopScanner() {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setError(t("Camera requires HTTPS (or localhost) and browser camera support. Enter a barcode below instead.", "کیمرہ کے لیے HTTPS (یا localhost) اور براؤزر سپورٹ ضروری ہے۔ نیچے بارکوڈ درج کریں۔")); return;
     }
+    const DetectorClass = (window as ScannerWindow).BarcodeDetector;
+    if (!DetectorClass) {
+      setNotice(t("This browser does not include a barcode decoder. Enter the barcode or product code below; manual scanning is ready to use.", "اس براؤزر میں بارکوڈ ڈیکوڈر موجود نہیں۔ نیچے بارکوڈ یا پروڈکٹ کوڈ درج کریں۔"));
+      document.getElementById("barcode")?.focus();
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       streamRef.current = stream;
-      const DetectorClass = (window as ScannerWindow).BarcodeDetector;
-      if (!DetectorClass) {
-        stopCamera();
-        setNotice(t("Camera access is available, but this browser cannot decode barcode/QR formats. Use the manual barcode field below; it is fully supported.", "کیمرہ دستیاب ہے، لیکن یہ براؤزر بارکوڈ/QR نہیں پڑھ سکتا۔ نیچے دستی بارکوڈ فیلڈ استعمال کریں۔")); return;
-      }
       const detector = new DetectorClass({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code", "itf", "codabar", "data_matrix"] });
       scanActiveRef.current = true; setCamera(true);
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
