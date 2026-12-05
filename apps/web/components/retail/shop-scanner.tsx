@@ -198,8 +198,11 @@ export function ShopScanner() {
       if (!video) throw new Error("Camera preview could not be opened");
       const DetectorClass = (window as ScannerWindow).BarcodeDetector;
       if (!DetectorClass) {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
-        const reader = new BrowserMultiFormatReader();
+        const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([import("@zxing/browser"), import("@zxing/library")]);
+        const reader = new BrowserMultiFormatReader(new Map<any, any>([
+          [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF, BarcodeFormat.CODABAR]],
+          [DecodeHintType.TRY_HARDER, true],
+        ]));
         browserControlsRef.current = await reader.decodeFromConstraints(
           { video: { facingMode: { ideal: "environment" } }, audio: false },
           video,
@@ -303,8 +306,11 @@ export function ShopBarcodeCamera({ onDetected, label = "Open camera" }: { onDet
       await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
       const video = videoRef.current;
       if (!video) throw new Error("Camera preview could not be opened");
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
-      const reader = new BrowserMultiFormatReader();
+      const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([import("@zxing/browser"), import("@zxing/library")]);
+      const reader = new BrowserMultiFormatReader(new Map<any, any>([
+        [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF, BarcodeFormat.CODABAR]],
+        [DecodeHintType.TRY_HARDER, true],
+      ]));
       controlsRef.current = await reader.decodeFromConstraints(
         { video: { facingMode: { ideal: "environment" } }, audio: false },
         video,
