@@ -273,7 +273,7 @@ export class ShopController {
     const v = parse(
       z
         .object({
-          paymentMethod: z.enum(['CASH', 'CARD', 'OTHER']),
+          paymentMethod: z.enum(['CASH', 'CARD', 'OTHER', 'KHATA']),
           customerId: z.string().optional(),
         })
         .strict(),

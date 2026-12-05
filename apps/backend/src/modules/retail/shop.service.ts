@@ -409,8 +409,10 @@ export class ShopService {
     paymentMethod: string,
     customerId?: string,
   ) {
-    if (!['CASH', 'CARD', 'OTHER'].includes(paymentMethod))
+    if (!['CASH', 'CARD', 'OTHER', 'KHATA'].includes(paymentMethod))
       throw new BadRequestException('Invalid payment method');
+    if (paymentMethod === 'KHATA' && !customerId)
+      throw new BadRequestException('Select a customer for Khata checkout');
     await this.till(shopId, tillId);
     return this.prisma.$transaction(async (tx) => {
       if (
@@ -473,6 +475,18 @@ export class ShopService {
         },
         include: { items: true },
       });
+      if (paymentMethod === 'KHATA' && customerId) {
+        await tx.shopKhataEntry.create({
+          data: {
+            shopId,
+            customerId,
+            saleId: sale.id,
+            type: 'CREDIT',
+            amount: sale.total,
+            note: `Sale ${sale.id}`,
+          },
+        });
+      }
       await tx.shopCart.update({
         where: { id: cart.id },
         data: { status: 'CHECKED_OUT' },
