@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, Search, ScanLine, X } from "lucide-react";
 import Image from "next/image";
 import { nativePlatform, plugin } from "@/lib/native";
+import type { IScannerControls } from "@zxing/browser";
 
 type Session = { tillId: string; tillName: string; expiresAt: string };
 type Product = { id: string; name: string; sku?: string | null; barcode?: string | null; price?: number | string; stockOnHand?: number | string };
@@ -43,6 +44,7 @@ export function ShopScanner() {
   const streamRef = useRef<MediaStream | null>(null);
   const nativeListenerRef = useRef<{ remove: () => Promise<void> } | null>(null);
   const nativePluginRef = useRef<BarcodePlugin | null>(null);
+  const browserControlsRef = useRef<IScannerControls | null>(null);
   const scanActiveRef = useRef(false);
   const loopTimerRef = useRef<number | null>(null);
   const scanLock = useRef(false);
@@ -111,6 +113,7 @@ export function ShopScanner() {
     const native = nativePluginRef.current; nativePluginRef.current = null;
     if (listener) void listener.remove().catch(() => undefined);
     if (native) void native.stopScan().catch(() => undefined);
+    browserControlsRef.current?.stop(); browserControlsRef.current = null;
     setCamera(false);
   }, []);
   useEffect(() => () => {
@@ -123,7 +126,9 @@ export function ShopScanner() {
     const listener = nativeListenerRef.current;
     if (listener) void listener.remove().catch(() => undefined);
     if (nativePluginRef.current) void nativePluginRef.current.stopScan().catch(() => undefined);
+    browserControlsRef.current?.stop();
     nativeListenerRef.current = null; nativePluginRef.current = null;
+    browserControlsRef.current = null;
   }, []);
 
   const startCamera = async () => {
@@ -165,22 +170,37 @@ export function ShopScanner() {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setError(t("Camera requires HTTPS (or localhost) and browser camera support. Enter a barcode below instead.", "کیمرہ کے لیے HTTPS (یا localhost) اور براؤزر سپورٹ ضروری ہے۔ نیچے بارکوڈ درج کریں۔")); return;
     }
-    const DetectorClass = (window as ScannerWindow).BarcodeDetector;
-    if (!DetectorClass) {
-      setNotice(t("This browser does not include a barcode decoder. Enter the barcode or product code below; manual scanning is ready to use.", "اس براؤزر میں بارکوڈ ڈیکوڈر موجود نہیں۔ نیچے بارکوڈ یا پروڈکٹ کوڈ درج کریں۔"));
-      document.getElementById("barcode")?.focus();
-      return;
-    }
     try {
+      scanActiveRef.current = true; setCamera(true);
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      const video = videoRef.current;
+      if (!video) throw new Error("Camera preview could not be opened");
+      const DetectorClass = (window as ScannerWindow).BarcodeDetector;
+      if (!DetectorClass) {
+        const { BrowserMultiFormatReader } = await import("@zxing/browser");
+        const reader = new BrowserMultiFormatReader();
+        browserControlsRef.current = await reader.decodeFromConstraints(
+          { video: { facingMode: { ideal: "environment" } }, audio: false },
+          video,
+          (result) => {
+            const value = result?.getText()?.trim();
+            if (value && value !== lastSeen.current && !scanLock.current) {
+              lastSeen.current = value;
+              void submitCode(value);
+            }
+          },
+        );
+        return;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       streamRef.current = stream;
       const detector = new DetectorClass({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code", "itf", "codabar", "data_matrix"] });
-      scanActiveRef.current = true; setCamera(true);
-      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+      video.srcObject = stream;
+      await video.play();
       const loop = async () => {
-        if (!scanActiveRef.current || !streamRef.current || !videoRef.current) return;
+        if (!scanActiveRef.current || !streamRef.current) return;
         try {
-          const found = await detector.detect(videoRef.current);
+          const found = await detector.detect(video);
           const current = found.map((item) => item.rawValue?.trim()).find(Boolean) ?? null;
           if (!current) lastSeen.current = null;
           else if (current !== lastSeen.current && !scanLock.current) { lastSeen.current = current; void submitCode(current); }
